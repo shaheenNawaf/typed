@@ -80,6 +80,19 @@ python build_data.py --template data/template.jsonl \
     --train data/train_v3b.jsonl --val data/val_v3b.jsonl
 ```
 
+v3c adds `written/taglish2.jsonl` (167 memos aimed at v3b's Taglish
+mistakes) to the same mix; training took 70 minutes on 10,867 rows.
+Raw model scores (kind / task F1 / when):
+
+| | eval_memos | eval_taglish | eval_massive |
+|---|---|---|---|
+| v2 | 0.975 / 0.877 / 0.895 | 0.775 / 0.347 / 0.222 | 0.966 / 0.534 / 0.81 |
+| v3b | 0.975 / 0.88 / 0.882 | 0.925 / 0.698 / 0.941 | 1.0 / 0.885 / 0.89 |
+| v3c | 0.975 / 0.889 / 0.895 | 0.90 / 0.822 / 0.944 | 1.0 / 0.898 / 0.893 |
+
+The Taglish set and the Taglish training memos share an author, so its
+score is likely optimistic.
+
 New test sets, never trained on: `eval_taglish.jsonl` (40 Taglish memos
 written by hand, in a different style from the generator) and
 `eval_massive.jsonl` (MASSIVE's own test partition, converted). The real
