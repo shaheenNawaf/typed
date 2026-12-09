@@ -54,6 +54,14 @@ as a short imperative that starts with a verb, in sentence case ("Buy milk",
   Thursday at 12" → "Lunch with Grace").
 - Corrections ("scratch that", "no wait", "actually make it…") are applied:
   drop what was cancelled, keep the replacement.
+- An idea the speaker is only weighing ("maybe…", "I could…", "we should
+  totally… sometime", "thinking of…") and a habit or resolution ("I need to
+  sleep earlier", "stop checking email at night") are not tasks. A concrete
+  one-off action is ("I'll message Kat tonight to pick dates").
+- When the speaker has a plan for a problem, the plan is the task, with its
+  condition if it has one ("if they don't call by Friday I'll go to the
+  branch" → "Go to the bank branch if they don't call"); never add a
+  generic fix on top.
 - No date or time inside the task text.
 - No filler anywhere in the label: no "um", "like", "basically", "hey".
 
@@ -74,6 +82,12 @@ Realistic speech-to-text: about a third all lowercase with no punctuation,
 some long run-ons, the rest punctuated. Mix in fillers (um, uh, like as a
 tic, basically, you know, I mean), greetings ("hey", "hey so", "okay okay
 so"), stutters ("I need to I need to"), corrections and afterthoughts.
-Lengths from a few words to about 80 words. English only. No money logging
+Lengths from a few words to about 80 words. English, or Taglish in
+`taglish.jsonl` (v3): there the label keeps the speaker's own words and
+language ("Bayaran yung Meralco", "Buy bigas", "Do the slides for the Stat
+project"), never a translation; Tagalog fillers ("ano", "parang" as a tic,
+"ay oo nga pala") are dropped like English ones; `when` copies the Tagalog
+phrase ("bukas", "mamayang gabi", "sa Biyernes", "bukas alas tres"), which
+`when_parser.dart` reads. No money logging
 ("spent 250 on lunch") and no app commands ("new task", "title is"): the
 app handles those without the model.

@@ -89,6 +89,44 @@ const _months = [
 ];
 
 final _weekdayRe = _weekdays.join('|');
+
+// Tagalog day names as people say them in Taglish ("sa Biyernes"). "Linggo"
+// is also "week", so it only counts with "sa", "this" or "next" before it.
+const _tlWeekdays = {
+  'lunes': 1,
+  'martes': 2,
+  'miyerkules': 3,
+  'miyerkoles': 3,
+  'huwebes': 4,
+  'biyernes': 5,
+  'byernes': 5,
+  'sabado': 6,
+  'linggo': 7,
+};
+const _tlWeekdayRe =
+    r'lunes|martes|miyerk[ou]les|huwebes|bi?yernes|sabado'
+    r'|(?<=\b(?:sa|this|next|ngayong)\s)linggo';
+
+// Spanish-derived clock hours: "alas tres" is 3 o'clock.
+const _alasHours = {
+  'uno': 1,
+  'dos': 2,
+  'tres': 3,
+  'kwatro': 4,
+  'kuwatro': 4,
+  'singko': 5,
+  'sinko': 5,
+  'sais': 6,
+  'siyete': 7,
+  'syete': 7,
+  'otso': 8,
+  'nuwebe': 9,
+  'nwebe': 9,
+  'diyes': 10,
+  'dyes': 10,
+  'onse': 11,
+  'dose': 12,
+};
 final _monthRe = _months
     .map((m) => m.length > 3 ? '${m.substring(0, 3)}(?:${m.substring(3)})?' : m)
     .join('|');
@@ -97,15 +135,16 @@ final _monthRe = _months
 
 final _dayPattern = RegExp(
   '\\b(?:'
-  '(?<dat>(?:the\\s+)?day\\s+after\\s+tomorrow)'
-  '|(?<tomorrow>tomorrow|tmrw|tomorow)'
-  '|(?<today>today|tonight)'
+  '(?<dat>(?:the\\s+)?day\\s+after\\s+tomorrow|(?:sa\\s+)?makalawa)'
+  // "bukas" is also "open": not in "bukas ba", "bukas pa ba", "bukas yung".
+  '|(?<tomorrow>tomorrow|tmrw|tomorow|bukas(?!\\s+(?:ba|pa\\s+ba|yung|ang|na\\s+ba)\\b))'
+  '|(?<today>today|tonight|mamayang?\\s+gabi|ngayong\\s+gabi|ngayong\\s+araw|ngayon|mamaya)'
   '|(?<weekend>(?:(?:before|by|over|until|till|for)\\s+)?(?:the\\s+|this\\s+)?weekend(?!\\s+(?:plans?|trip|getaway|schedule|shift|market|sale|edition|special)\\b))'
   // "this week", "by the end of the week": the coming Friday.
-  '|(?<thisweek>(?:(?:by|before|until|till)\\s+)?(?:(?:the\\s+)?end\\s+of\\s+(?:the|this)\\s+week|this\\s+week))'
-  '|(?<nextweek>next\\s+week)'
+  '|(?<thisweek>(?:(?:by|before|until|till)\\s+)?(?:(?:the\\s+)?end\\s+of\\s+(?:the|this)\\s+week|this\\s+week)|(?:ngayong|this)\\s+linggo)'
+  '|(?<nextweek>next\\s+week|(?:sa\\s+)?susunod\\s+na\\s+linggo|next\\s+linggo)'
   '|(?<inn>in\\s+(?<n>\\d+|a|one|two|three|four|five|six|seven)\\s+(?<unit>days?|weeks?))'
-  '|(?:(?<mod>this|next|on|by|before|for|until|till)\\s+)?(?<wd>$_weekdayRe)'
+  '|(?:(?<mod>this|next|on|by|before|for|until|till|sa|ngayong)\\s+)?(?<wd>$_weekdayRe|$_tlWeekdayRe)'
   '|(?:on\\s+)?(?:the\\s+)?(?<d1>\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?<m1>$_monthRe)'
   '|(?:on\\s+)?(?<m2>$_monthRe)\\s+(?:the\\s+)?(?<d2>\\d{1,2})(?:st|nd|rd|th)?'
   // "on the 30th": the next time that day of the month comes round.
@@ -130,6 +169,10 @@ final _timePattern = RegExp(
   // Times of day said as events: "after lunch", "after work", "first thing".
   r'|(?<lunch>(?:after|at|before)\s+lunch|lunchtime)'
   r'|(?<afterwork>after\s+work)'
+  // Taglish: "alas tres", "alas-siyete ng umaga", "alas 4 y medya".
+  r'|alas[\s-]+(?<alas>\d{1,2}|uno|dos|tres|ku?watro|sin?gko|sais|si?yete|otso|nu?webe|di?yes|onse|dose)(?<medya>\s+y\s+medya)?(?:\s+(?:ng|sa)\s+(?<alaspart>umaga|hapon|gabi))?'
+  r'|(?:ng|sa)\s+(?<tlnoon>tanghali)'
+  r'|(?:ng|sa)\s+(?<tlpart>umaga|hapon|gabi)'
   r'|(?<first>first\s+thing(?:\s+in\s+the\s+morning)?)'
   // "in the morning", "tomorrow morning" — but "take the morning off" or
   // "every morning" is not a time.
@@ -204,7 +247,10 @@ WhenMatch? _parse(String task, DateTime now) {
   final d = _dayPattern.firstMatch(text);
   if (d != null) {
     day = _resolveDay(d, today, now);
-    if (d.namedGroup('today')?.toLowerCase() == 'tonight') part = 'tonight';
+    final said = d.namedGroup('today')?.toLowerCase();
+    if (said == 'tonight' || (said?.endsWith('gabi') ?? false)) {
+      part = 'tonight';
+    }
     if (d.namedGroup('eod') != null) {
       hour = 17;
       minute = 0;
@@ -226,6 +272,28 @@ WhenMatch? _parse(String task, DateTime now) {
     } else if (t.namedGroup('afterwork') != null) {
       hour = 18;
       minute = 0;
+    } else if (t.namedGroup('alas') != null) {
+      final raw = t.namedGroup('alas')!.toLowerCase();
+      final h = int.tryParse(raw) ?? _alasHours[raw] ?? 0;
+      minute = t.namedGroup('medya') != null ? 30 : 0;
+      final p = t.namedGroup('alaspart')?.toLowerCase();
+      // Like a bare "at 3": 1–7 is the afternoon unless "ng umaga" says not.
+      hour = h < 1 || h > 12
+          ? null
+          : p == 'umaga'
+          ? h % 12
+          : (p != null || part == 'tonight' || h <= 7)
+          ? (h % 12) + 12
+          : h;
+    } else if (t.namedGroup('tlnoon') != null) {
+      hour = 12;
+      minute = 0;
+    } else if (t.namedGroup('tlpart') != null) {
+      part = switch (t.namedGroup('tlpart')!.toLowerCase()) {
+        'umaga' => 'morning',
+        'hapon' => 'afternoon',
+        _ => part == 'tonight' ? 'tonight' : 'evening',
+      };
     } else if (t.namedGroup('first') != null) {
       hour = 9;
       minute = 0;
@@ -314,8 +382,11 @@ DateTime? _resolveDay(RegExpMatch d, DateTime today, DateTime now) {
   }
   final wd = d.namedGroup('wd');
   if (wd != null) {
-    final target = _weekdays.indexOf(wd.toLowerCase()) + 1;
-    final mod = d.namedGroup('mod')?.toLowerCase();
+    final name = wd.toLowerCase();
+    final en = _weekdays.indexOf(name);
+    final target = en >= 0 ? en + 1 : _tlWeekdays[name]!;
+    var mod = d.namedGroup('mod')?.toLowerCase();
+    if (mod == 'ngayong') mod = 'this';
     var ahead = (target - today.weekday) % 7;
     if (ahead == 0 && mod != 'this') ahead = 7;
     // "next Friday" said early in the week skips the one coming up.

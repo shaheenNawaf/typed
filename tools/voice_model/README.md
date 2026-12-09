@@ -59,6 +59,40 @@ llama-server -m out/gguf/voice-shaper-v2-Q5_K_M.gguf --port 8091
 python eval.py --server http://127.0.0.1:8091 --save data/model_preds.jsonl
 ```
 
+## v3 data (in progress)
+
+v3 mixes built and real data for wider coverage, aimed at understanding
+context (what is a task, whose task it is, note or to-do) and at Taglish:
+
+| Source | Rows | What it adds |
+|---|---|---|
+| `generate_data.py` | 4,000 | English memos from parts (as v2) |
+| `generate_taglish.py` | 1,500 | Taglish memos from parts; labels keep the speaker's words; Tagalog dates ("bukas ng umaga", "sa Biyernes") |
+| `import_massive.py` | 612 | Real reminder phrasings in English and Tagalog from Amazon's MASSIVE, converted with its event/date/time marks |
+| `written/*.jsonl` | 1,519 | Hand-labelled memos, incl. `context.jsonl` (restated tasks, plans with conditions, hedges, other people's jobs) and `taglish.jsonl` |
+
+```
+python generate_taglish.py --n 1500 --out data/taglish_template.jsonl
+python import_massive.py --src ~/ml/datasets/massive/1.1/data \
+    --out data/massive_train.jsonl --test-out data/massive_test.jsonl
+python build_data.py --template data/template.jsonl \
+    data/taglish_template.jsonl data/massive_train.jsonl --repeat 3 \
+    --train data/train_v3b.jsonl --val data/val_v3b.jsonl
+```
+
+New test sets, never trained on: `eval_taglish.jsonl` (40 Taglish memos
+written by hand, in a different style from the generator) and
+`eval_massive.jsonl` (MASSIVE's own test partition, converted). The real
+test is still memos from the app's voice memo log.
+
+Public data considered and not used: SLURP (MASSIVE's English source),
+Taglish social-media posts (replies and rants, not memos), meeting-to-action
+sets (multi-speaker meetings), and anything licensed non-commercial.
+
+MASSIVE: Jack FitzGerald et al., "MASSIVE: A 1M-Example Multilingual
+Natural Language Understanding Dataset with 51 Typologically-Diverse
+Languages", 2022. https://github.com/alexa/massive, CC BY 4.0.
+
 ## Results
 
 App output (model plus the checks in `llm_shaper.dart`) on
