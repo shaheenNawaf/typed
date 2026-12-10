@@ -54,7 +54,7 @@ class SpendSparkline extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: c.border.withValues(alpha: 0.8)),
       ),
       child: Column(
@@ -80,7 +80,7 @@ class SpendSparkline extends StatelessWidget {
                 ),
               if (showAvg)
                 Text(
-                  ' · ${formatMinorAmount(averagePerDay!, currency)} / day',
+                  ' · ${formatWholeAmount(averagePerDay!, currency)} / day',
                   style: TextStyle(
                     fontSize: AppType.t11,
                     fontFamily: c.monoFontFamily,
@@ -109,7 +109,7 @@ class SpendSparkline extends StatelessWidget {
                         progress: progress,
                         avgMinor: showAvg ? averagePerDay : null,
                         avgLabel: showAvg
-                            ? 'avg ${formatMinorAmount(averagePerDay!, currency)}'
+                            ? 'avg ${formatWholeAmount(averagePerDay!, currency)}'
                             : null,
                         avgColor: c.muted,
                         monoFamily: c.monoFontFamily,

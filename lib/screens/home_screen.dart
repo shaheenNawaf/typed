@@ -37,6 +37,9 @@ import '../widgets/editor.dart';
 import '../widgets/mobile_nav.dart';
 import '../widgets/template_picker_sheet.dart';
 import '../widgets/finance_dashboard.dart';
+import '../widgets/create_menu.dart';
+import '../widgets/home_day.dart';
+import '../widgets/land_glow.dart';
 import '../widgets/home_modules.dart';
 import '../widgets/tasks_view.dart';
 import '../widgets/workspace_sheet.dart';
@@ -90,6 +93,8 @@ class _HomeScreenState extends State<HomeScreen>
   /// (or the pill is dismissed). Teaches the gesture without a snackbar that
   /// could queue in front of an Undo.
   static const _dockHintKey = 'dock_swipe_hint_seen_v1';
+  static const _dockHintFirstKey = 'dock_swipe_hint_first_v1';
+  static const _dockHintDays = 3;
 
   /// Tasks finished today, for Home's acknowledgement ("2 done today").
   /// Stored as "epochDay:count" and reset by a new day.
@@ -102,6 +107,11 @@ class _HomeScreenState extends State<HomeScreen>
   static const _doneLogKey = 'done_log_v1';
   final Map<int, int> _doneLog = {};
 
+  /// Tasks finished from Home today, for each section's done line.
+  static const _homeDoneKey = 'home_done_today_v1';
+  List<HomeDoneItem> _homeDone = [];
+  int _homeDoneDay = -1;
+
   /// Captured payments waiting for one tap (see [ReviewItem]).
   List<ReviewItem> _review = [];
 
@@ -109,8 +119,6 @@ class _HomeScreenState extends State<HomeScreen>
   static const _recapHiddenKey = 'recap_hidden_v1';
   int _recapHiddenDay = -1;
 
-  /// "From your notes": hidden for the rest of the day with "Not today".
-  static const _resurfaceHiddenKey = 'resurface_hidden_day_v1';
 
   /// What Home calls you ("Good evening, Sam"). Local only, optional.
   static const _displayNameKey = 'display_name_v1';
@@ -127,7 +135,6 @@ class _HomeScreenState extends State<HomeScreen>
   /// "Left from today" was waved off ("Leave it") on this local day.
   static const _leftoverHiddenKey = 'leftover_dismissed_day_v1';
   int _leftoverHiddenDay = -1;
-  int _resurfaceHiddenDay = -1;
   bool _showDockHint = false;
   bool _previewMode = false;
   bool _isLoading = true;
@@ -331,6 +338,18 @@ class _HomeScreenState extends State<HomeScreen>
 
       _generateRecurringEntries();
       _showDockHint = !(prefs.getBool(_dockHintKey) ?? false);
+      if (_showDockHint) {
+        // The tip has its few days, then retires for good: it sits over the
+        // page, so it must not live there forever.
+        final today = DateTime.now().millisecondsSinceEpoch ~/ 86400000;
+        final first = prefs.getInt(_dockHintFirstKey);
+        if (first == null) {
+          await prefs.setInt(_dockHintFirstKey, today);
+        } else if (today - first >= _dockHintDays) {
+          _showDockHint = false;
+          await prefs.setBool(_dockHintKey, true);
+        }
+      }
       final doneRaw = (prefs.getString(_doneTodayKey) ?? '').split(':');
       if (doneRaw.length == 2) {
         _doneTodayDay = int.tryParse(doneRaw[0]) ?? -1;
@@ -348,8 +367,15 @@ class _HomeScreenState extends State<HomeScreen>
         _doneLog.putIfAbsent(_doneTodayDay, () => _doneToday);
       }
       _review = decodeReviewQueue(prefs.getString(reviewQueueKey));
+      try {
+        final j = jsonDecode(prefs.getString(_homeDoneKey) ?? '{}') as Map;
+        _homeDoneDay = j['day'] is int ? j['day'] as int : -1;
+        _homeDone = [
+          for (final e in (j['items'] as List? ?? const []))
+            ?HomeDoneItem.fromJson(e),
+        ];
+      } catch (_) {}
       _recapHiddenDay = prefs.getInt(_recapHiddenKey) ?? -1;
-      _resurfaceHiddenDay = prefs.getInt(_resurfaceHiddenKey) ?? -1;
       _paydaySeenDay = prefs.getInt(_paydaySeenKey) ?? -1;
       _leftoverHiddenDay = prefs.getInt(_leftoverHiddenKey) ?? -1;
       try {
@@ -749,11 +775,107 @@ class _HomeScreenState extends State<HomeScreen>
     if (_currentTab == 'finance') {
       _showFinanceQuickSheet();
     } else {
-      _openTemplatePicker();
+      _openCreateMenu();
     }
   }
 
-  void _quickAddTransaction(String type) {
+  /// + → Task: the one-line capture box in a sheet. The task key files a
+  /// task, Enter keeps a note, and money typed in ("grab 180") offers to
+  /// log itself.
+  void _openQuickAdd() {
+    final c = context.colors;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.surface,
+      builder: (sheet) {
+        void done(VoidCallback then) {
+          Navigator.of(sheet).pop();
+          then();
+        }
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            16 + MediaQuery.viewInsetsOf(sheet).bottom,
+          ),
+          child: HomeCaptureBar(
+            autofocus: true,
+            onAddTask: (text) => done(() => _captureTask(text)),
+            onSaveNote: (text) => done(() => _captureNote(text)),
+            onLogSpends: (spends) => done(() => _logVoiceSpends(spends)),
+            currency: _financeCurrency != 'all' ? _financeCurrency : 'PHP',
+          ),
+        );
+      },
+    );
+  }
+
+  /// Home capture -> a new note. A short single line becomes the title; a
+  /// longer thought keeps its full text as the body under a trimmed title.
+  void _captureNote(String text) {
+    final body = text.trim();
+    final lines = body.split('\n');
+    final first = lines.first.trim();
+    final single = lines.length == 1 && first.length <= 60;
+    String title = first;
+    if (first.length > 60) {
+      final cut = first.lastIndexOf(' ', 57);
+      title = '${first.substring(0, cut > 20 ? cut : 57)}…';
+    }
+    final note = Note(
+      id: generateId('n'),
+      title: title,
+      content: single ? '' : body,
+      tags: [],
+    );
+    setState(() => notes.insert(0, note));
+    _persistNow();
+    _showSnackBar(
+      'Saved to Notes',
+      onUndo: () {
+        setState(() => notes.removeWhere((n) => n.id == note.id));
+        _persistNow();
+      },
+    );
+  }
+
+  /// The + menu: Speak, Task, Expense, Note (docs/VISUAL-IDENTITY.md).
+  void _openCreateMenu() {
+    showCreateMenu(
+      context,
+      items: [
+        if (VoiceMemo.isSupported())
+          CreateMenuItem(
+            icon: Icons.mic_rounded,
+            label: 'Speak',
+            primary: true,
+            onTap: _openVoiceMemo,
+          ),
+        CreateMenuItem(
+          icon: Icons.check_circle_outline_rounded,
+          label: 'Task',
+          onTap: _openQuickAdd,
+        ),
+        CreateMenuItem(
+          icon: Icons.arrow_downward_rounded,
+          label: 'Expense',
+          onTap: () => _quickAddTransaction('expense', stay: true),
+        ),
+        CreateMenuItem(
+          icon: Icons.edit_note_rounded,
+          label: 'Note',
+          onTap: _openTemplatePicker,
+        ),
+      ],
+    );
+  }
+
+  /// [stay]: log from where you are (the + menu) instead of moving to the
+  /// Finance tab first.
+  void _quickAddTransaction(String type, {bool stay = false}) {
     var note = _monthlyFinanceNoteOrDraft();
     // Quick-add inherits the workspace's currency scope (05-C2): logging money while
     // scoped to USD must not silently create a PHP entry. 'all' (and simple mode,
@@ -763,10 +885,12 @@ class _HomeScreenState extends State<HomeScreen>
         effectiveScope != 'all' ? effectiveScope : note.currency;
     // Stay on the dashboard: the editor is deliberately NOT opened, so the
     // totals update in place behind the sheet instead of navigating away.
-    setState(() {
-      _activeFilter = 'finance';
-      _currentTab = 'finance';
-    });
+    if (!stay) {
+      setState(() {
+        _activeFilter = 'finance';
+        _currentTab = 'finance';
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       EntrySheet.show(
@@ -894,6 +1018,28 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Removes one money entry, with Undo. Id-based, mirroring editor.dart
+  /// _removeEntry: a captured index can go stale before the delete lands.
+  void _deleteEntry(String noteId, String entryId) {
+    final note = _noteById(noteId);
+    if (note == null) return;
+    final index = note.amounts.indexWhere((e) => e.id == entryId);
+    if (index == -1) return;
+    final removed = note.amounts.removeAt(index);
+    note.updatedAt = DateTime.now();
+    _persistNow();
+    setState(() {});
+    _showSnackBar(
+      'Entry deleted',
+      onUndo: () {
+        if (note.amounts.any((e) => e.id == removed.id)) return;
+        note.amounts.insert(index.clamp(0, note.amounts.length), removed);
+        _persistNow();
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
   /// Edit a single entry in place from a dashboard transaction row: opens the
   /// EntrySheet against the entry and replaces it inside its parent note.
   /// No navigation — the user stays on the dashboard. Mirrors the editor's
@@ -913,27 +1059,9 @@ class _HomeScreenState extends State<HomeScreen>
         _persistNow();
         setState(() {});
       },
-      onDelete: () {
-        // Id-based, mirroring editor.dart _removeEntry: the captured index can go
-        // stale between opening the sheet and tapping Delete.
-        final index = note.amounts.indexWhere((e) => e.id == entryId);
-        if (index == -1) return;
-        final removed = note.amounts.removeAt(index);
-        note.updatedAt = DateTime.now();
-        _persistNow();
-        setState(() {});
-        // Delete sits next to Update and fires without a dialog; one
-        // mis-tap must stay recoverable.
-        _showSnackBar(
-          'Entry deleted',
-          onUndo: () {
-            if (note.amounts.any((e) => e.id == removed.id)) return;
-            note.amounts.insert(index.clamp(0, note.amounts.length), removed);
-            _persistNow();
-            if (mounted) setState(() {});
-          },
-        );
-      },
+      // Delete sits next to Update and fires without a dialog; one mis-tap
+      // must stay recoverable.
+      onDelete: () => _deleteEntry(noteId, entryId),
       currencySymbol: currencySymbol(entry.currency ?? note.currency),
       noteCurrency: note.currency,
       noteType: note.type,
@@ -1993,8 +2121,10 @@ class _HomeScreenState extends State<HomeScreen>
       currencySymbol: currencySymbol(_voiceCurrency(finance)),
     );
     if (result == null || !mounted) return;
+    // The rows this lands as glow once (docs/VISUAL-IDENTITY.md).
+    Landed.mark(result.tasks.map(stripTaskDate));
     if (result.kind == VoiceKind.expense) {
-      _logVoiceSpends(result.spends);
+      _logVoiceSpends(result.spends, glow: true);
       return;
     }
     final target = result.appendToId == null ? null : _noteById(result.appendToId);
@@ -2037,7 +2167,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// "Spent 250 on lunch" → an entry in this month's finance note, exactly
   /// as quick-add would log it. Undo removes just these entries.
-  void _logVoiceSpends(List<VoiceSpend> spends) {
+  void _logVoiceSpends(List<VoiceSpend> spends, {bool glow = false}) {
     if (spends.isEmpty) return;
     final note = _monthlyFinanceNoteOrDraft();
     final currency = _voiceCurrency(note);
@@ -2058,6 +2188,7 @@ class _HomeScreenState extends State<HomeScreen>
       _onCategoryUsed(sp.category);
     }
     if (added.isEmpty) return;
+    if (glow) Landed.mark(added.map((e) => e.id));
     setState(() {
       if (!notes.any((n) => n.id == note.id)) notes.insert(0, note);
       note.amounts.addAll(added);
@@ -2198,41 +2329,6 @@ class _HomeScreenState extends State<HomeScreen>
     unawaited(
       SharedPreferences.getInstance()
           .then((prefs) => prefs.setString(_doneTodayKey, value))
-          .catchError((_) => false),
-    );
-  }
-
-  int get _doneTodayNow =>
-      _doneTodayDay == localEpochDay(DateTime.now()) ? _doneToday : 0;
-
-  /// One older page brought back each day — rediscovery, not a feed. Only
-  /// prose pages with something to read, untouched for a week; the pick is
-  /// stable for the day (seeded by the date) so Home doesn't reshuffle.
-  Note? _resurfaceNote(DateTime now) {
-    final today = localEpochDay(now);
-    if (_resurfaceHiddenDay == today) return null;
-    final cutoff = now.subtract(const Duration(days: 7));
-    final pool = notes
-        .where((n) =>
-            !n.isArchived &&
-            !n.isDeleted &&
-            !isSeedNote(n) &&
-            n.type != 'todo' &&
-            !isFinanceNote(n) &&
-            n.updatedAt.isBefore(cutoff) &&
-            _homeContentPreview(n.content).length >= 30)
-        .toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    if (pool.isEmpty) return null;
-    return pool[today % pool.length];
-  }
-
-  void _hideResurfaceToday() {
-    final today = localEpochDay(DateTime.now());
-    setState(() => _resurfaceHiddenDay = today);
-    unawaited(
-      SharedPreferences.getInstance()
-          .then((prefs) => prefs.setInt(_resurfaceHiddenKey, today))
           .catchError((_) => false),
     );
   }
@@ -2733,7 +2829,12 @@ class _HomeScreenState extends State<HomeScreen>
       tagLabel: _activeTag,
       noteTitle: currentTitle,
       isMobile: isMobile,
-      headerSearch: isMobile && _currentTab == 'home' && !_showEditor,
+      // Every tab opens the same way: the mark and Search, then the page
+      // title (Home's title is its day, drawn in the feed).
+      headerSearch: isMobile && !_showEditor,
+      pageTitle: isMobile && !_showEditor && _currentTab != 'home'
+          ? _workspaceSectionLabel
+          : null,
       onSearchTap: _openCommandPalette,
       onHome: () => _setFilter('home'),
       onSection: () => _setFilter(_activeFilter),
@@ -3052,12 +3153,18 @@ class _HomeScreenState extends State<HomeScreen>
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_showDockHint && _currentTab != 'home')
+                    // Only beside a full dock: while reading (dock tucked
+                    // away) the tip would sit over the page's rows.
+                    if (_showDockHint &&
+                        _currentTab != 'home' &&
+                        !_dockCollapsed)
                       _buildDockHint(),
                     MobileNav(
                   currentTab: _currentTab,
                   onTabChanged: _onTabChanged,
                   onCreate: _onDockCreate,
+                  onCreateHold:
+                      VoiceMemo.isSupported() ? _openVoiceMemo : null,
                   collapsed: _dockCollapsed,
                   onExpand: () => setState(() => _dockCollapsed = false),
                   onOpenNavigation: _openWorkspaceSheet,
@@ -3319,7 +3426,7 @@ class _HomeScreenState extends State<HomeScreen>
             Text(
               'Nothing open',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: AppType.t15,
                 fontWeight: FontWeight.w600,
                 color: c.fg,
               ),
@@ -3327,7 +3434,7 @@ class _HomeScreenState extends State<HomeScreen>
             const SizedBox(height: 4),
             Text(
               'Pick a page from the list, or press Ctrl N for a new one.',
-              style: TextStyle(fontSize: 13, color: c.muted),
+              style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
             ),
           ],
         ),
@@ -3343,6 +3450,34 @@ class _HomeScreenState extends State<HomeScreen>
       onToggle: _toggleChecklistItem,
       onOpenList: (note) => _selectNote(note.id),
       onAddTask: _appendTask,
+      onSwipeDone: (note, lineIndex, raw) {
+        _toggleChecklistItem(note, lineIndex, true);
+        _showSnackBar(
+          'Done: ${stripInlineMarkdown(splitTaskDate(raw, HomeScreen.clock()).text)}',
+          onUndo: () => _toggleChecklistByContent(
+            note.id,
+            raw,
+            expectedDone: true,
+          ),
+        );
+      },
+      onTomorrow: (note, lineIndex, raw) {
+        final now = HomeScreen.clock();
+        final split = splitTaskDate(raw, now);
+        final today = DateTime(now.year, now.month, now.day);
+        _moveTaskToDay(
+          TodayItem(
+            note: note,
+            lineIndex: lineIndex,
+            raw: raw,
+            text: split.text,
+            when: split.when,
+            standing: TaskStanding.undated,
+          ),
+          today.add(const Duration(days: 1)),
+          'Moved to tomorrow',
+        );
+      },
       onNewList: () => _createNoteFromTemplate(
         getNoteTemplates().firstWhere((t) => t.type == 'todo'),
       ),
@@ -3394,6 +3529,7 @@ class _HomeScreenState extends State<HomeScreen>
         financePeriod: _financePeriod,
         onFinancePeriodChanged: (p) => setState(() => _financePeriod = p),
         financeSimplePeriod: _financeSimplePeriod,
+        financePaceLine: _buildFinancePaceLine(),
         onFinanceSimplePeriodChanged: (p) =>
             setState(() => _financeSimplePeriod = p),
         financeCurrency: _financeCurrency,
@@ -3410,6 +3546,7 @@ class _HomeScreenState extends State<HomeScreen>
         onQuickAddEntry: _quickAddEntry,
         onQuickAddIncome: _quickAddIncome,
         onSelectEntry: _editEntryFromDashboard,
+        onDeleteEntry: _deleteEntry,
         financeDailyTotals: _last14DaySpend,
         onChecklistToggle: _toggleChecklistItem,
         financeReview: _review,
@@ -3530,26 +3667,16 @@ class _HomeScreenState extends State<HomeScreen>
     // look back at last week.
     final payday = _buildPaydayMoment(now);
     final moment = payday ?? _buildWeekRecapMoment(now);
-    final lead = moment == null || now.hour >= 18
-        ? ''
-        : payday != null
-            ? 'Payday. '
-            : 'New week. ';
 
     final strip = buildWeekStrip(notes, _doneLog, now);
+    // The locked order (docs/VISUAL-IDENTITY.md, section 7): the day, the
+    // week, the money line, the day's timeline, recent pages.
     final blocks = <Widget>[
-      _buildHomeIntro(now, plan, lead: lead),
+      HomeDayTitle(now: now),
       HomeWeekStrip(days: strip.days, currency: strip.currency, now: now),
-      HomeCaptureBar(
-        onSaveNote: _captureNote,
-        onAddTask: _captureTask,
-        onVoice: VoiceMemo.isSupported() ? _openVoiceMemo : null,
-        onLogSpends: _logVoiceSpends,
-        currency: _financeCurrency != 'all' ? _financeCurrency : 'PHP',
-      ),
+      if (moment == null) ?_buildHomeMoney(now),
       ?moment,
       ..._buildDayBlocks(plan, now),
-      if (moment == null) ?_buildHomeMoney(now),
       if (recent.isEmpty)
         _buildNotesEmpty()
       else
@@ -3565,14 +3692,6 @@ class _HomeScreenState extends State<HomeScreen>
           ],
           onOpen: (n) => Future.microtask(() => _selectNote(n.id)),
           onViewAll: () => _onTabChanged('notes'),
-        ),
-      if (_resurfaceNote(now) case final old?)
-        HomeResurfaceCard(
-          note: old,
-          preview: _homeContentPreview(old.content),
-          age: _ageLabel(old.updatedAt, now),
-          onOpen: () => Future.microtask(() => _selectNote(old.id)),
-          onDismiss: _hideResurfaceToday,
         ),
     ];
 
@@ -3593,7 +3712,7 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < blocks.length; i++) ...[
-                if (i > 0) SizedBox(height: i == 1 ? 24 : 32),
+                if (i > 0) SizedBox(height: i <= 2 ? 16 : 28),
                 blocks[i],
               ],
             ],
@@ -3695,35 +3814,77 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildToday(TodayPlan plan, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
-    return HomeToday(
+    return HomeTimeline(
       plan: plan,
-      now: now,
-      doneToday: _doneTodayNow,
+      clock: () => HomeScreen.clock(),
+      doneToday: _homeDoneNow,
       reminders: NotificationService.instance.taskReminderKeys.value,
-      onComplete: (item) {
-        _toggleChecklistItem(item.note, item.lineIndex, true);
-        _showSnackBar(
-          'Done: ${item.text}',
-          // By content: the list may have changed since (lines added or
-          // removed above it), so the old index could untick another task.
-          onUndo: () => _toggleChecklistByContent(
-            item.note.id,
-            item.raw,
-            expectedDone: true,
-          ),
-        );
-      },
+      onComplete: _completeFromHome,
       onTomorrow: (item) => _moveTaskToDay(
         item,
         today.add(const Duration(days: 1)),
         'Moved to tomorrow',
       ),
-      onDoToday: (item) => _moveTaskToDay(item, today, 'Added to today'),
       onOpen: (item) => _selectNote(item.note.id),
-      onViewAll: () => _onTabChanged('tasks'),
-      onAdd: (text) => _captureTask(text, when: SpokenWhen(today)),
+      onUndone: (d) {
+        _toggleChecklistByContent(d.noteId, d.raw, expectedDone: true);
+        _setHomeDone([
+          for (final x in _homeDoneNow)
+            if (x.key != d.key) x,
+        ]);
+      },
     );
   }
+
+  List<HomeDoneItem> get _homeDoneNow =>
+      _homeDoneDay == localEpochDay(HomeScreen.clock()) ? _homeDone : const [];
+
+  void _setHomeDone(List<HomeDoneItem> items) {
+    final day = localEpochDay(HomeScreen.clock());
+    setState(() {
+      _homeDoneDay = day;
+      _homeDone = items;
+    });
+    final value = jsonEncode({
+      'day': day,
+      'items': [for (final d in items) d.toJson()],
+    });
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setString(_homeDoneKey, value))
+          .catchError((_) => false),
+    );
+  }
+
+  /// A task finished on Home: ticked, joined to its section's done line,
+  /// with Undo.
+  void _completeFromHome(TodayItem item) {
+    _toggleChecklistItem(item.note, item.lineIndex, true);
+    final done = HomeDoneItem(
+      noteId: item.note.id,
+      raw: item.raw,
+      text: item.text,
+      group: item.group == TodayGroup.overdue ? TodayGroup.anyTime : item.group,
+    );
+    _setHomeDone([
+      for (final x in _homeDoneNow)
+        if (x.key != done.key) x,
+      done,
+    ]);
+    _showSnackBar(
+      'Done: ${item.text}',
+      // By content: the list may have changed since (lines added or
+      // removed above it), so the old index could untick another task.
+      onUndo: () {
+        _toggleChecklistByContent(item.note.id, item.raw, expectedDone: true);
+        _setHomeDone([
+          for (final x in _homeDoneNow)
+            if (x.key != done.key) x,
+        ]);
+      },
+    );
+  }
+
 
   /// Rewrites a task's date to [day] (keeping its time), carries its
   /// reminder along, and offers Undo.
@@ -3797,6 +3958,24 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// What's left until payday; an empty prompt until money or a budget exists.
+  /// The same money line Home shows, at the top of Finance; there a tap
+  /// sets the budget instead of opening the tab it is already on.
+  Widget? _buildFinancePaceLine() {
+    final now = HomeScreen.clock();
+    final money = cutoffMoney(
+      notes,
+      cutoffFor(_payday, now),
+      _cutoffBudget,
+      now,
+    );
+    if (!money.anyLogged && _cutoffBudget == null) return null;
+    return HomeMoneyLine(
+      money: money,
+      onOpen: _editCutoffBudget,
+      onSetBudget: _editCutoffBudget,
+    );
+  }
+
   Widget? _buildHomeMoney(DateTime now) {
     final money = cutoffMoney(
       notes,
@@ -3805,13 +3984,11 @@ class _HomeScreenState extends State<HomeScreen>
       now,
     );
     if (!money.anyLogged && _cutoffBudget == null) return _buildMoneyEmpty(now);
-    return HomePaydayCard(
+    return HomeMoneyLine(
       money: money,
-      now: now,
       onOpen: () => _onTabChanged('finance'),
       onSetBudget: _editCutoffBudget,
       toReview: _review.length,
-      onReview: () => _onTabChanged('finance'),
     );
   }
 
@@ -3947,35 +4124,6 @@ class _HomeScreenState extends State<HomeScreen>
     return body == null ? 'Voice memo' : 'Voice memo · $body';
   }
 
-  /// Home capture -> a new note. A short single line becomes the title; a
-  /// longer thought keeps its full text as the body under a trimmed title.
-  void _captureNote(String text) {
-    final body = text.trim();
-    final lines = body.split('\n');
-    final first = lines.first.trim();
-    final single = lines.length == 1 && first.length <= 60;
-    String title = first;
-    if (first.length > 60) {
-      final cut = first.lastIndexOf(' ', 57);
-      title = '${first.substring(0, cut > 20 ? cut : 57)}…';
-    }
-    final note = Note(
-      id: generateId('n'),
-      title: title,
-      content: single ? '' : body,
-      tags: [],
-    );
-    setState(() => notes.insert(0, note));
-    _persistNow();
-    _showSnackBar(
-      'Saved to Notes',
-      onUndo: () {
-        setState(() => notes.removeWhere((n) => n.id == note.id));
-        _persistNow();
-      },
-    );
-  }
-
   /// Home capture -> a task on the Inbox list (created on first use),
   /// dated [when] if given (tomorrow's add row).
   void _captureTask(String text, {SpokenWhen? when}) {
@@ -4058,130 +4206,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildMobileMenuBar() {
     return _buildWorkspaceHeader(isMobile: true);
-  }
-
-  /// Greeting and the date — nothing else competes with the first glance.
-  /// "3 weeks ago", "2 months ago" — how long a page has been resting.
-  static String _ageLabel(DateTime then, DateTime now) {
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(then.year, then.month, then.day))
-        .inDays;
-    if (days < 14) return '$days days ago';
-    if (days < 60) return '${days ~/ 7} weeks ago';
-    if (days < 365) return '${days ~/ 30} months ago';
-    final years = days ~/ 365;
-    return years == 1 ? 'a year ago' : '$years years ago';
-  }
-
-  /// One sentence that knows the day: what's due, what you've finished, or
-  /// that there's room to write. Encouraging, never a nag. The first part
-  /// is set in the foreground colour.
-  ({String strong, String rest}) _homeSubline(TodayPlan plan, DateTime now) {
-    final done = _doneTodayNow;
-    String tasks(int n) => n == 1 ? '1 task' : '$n tasks';
-    if (now.hour >= 18 && !_laterTonight(plan, now)) {
-      final left = _leftovers(plan, now).length;
-      final doneText = done > 0 ? '$done done today.' : '';
-      if (left > 0) {
-        return done > 0
-            ? (strong: doneText, rest: ' $left left over.')
-            : (strong: '$left left over', rest: ' from today.');
-      }
-      final tail = plan.tomorrow.isNotEmpty
-          ? 'Here’s tomorrow.'
-          : 'Nothing set for tomorrow yet.';
-      return done > 0
-          ? (strong: doneText, rest: ' $tail')
-          : (strong: '', rest: tail);
-    }
-    if (plan.isQuiet) {
-      if (done > 0) {
-        return (
-          strong: 'You finished ${tasks(done)} today.',
-          rest: ' Nothing else due.',
-        );
-      }
-      if (plan.undated.isEmpty) {
-        return (
-          strong: '',
-          rest: 'Nothing on your plate.',
-        );
-      }
-      return (strong: '', rest: 'A free day.');
-    }
-    final over = plan.overdue.length;
-    final left = plan.forToday + over;
-    if (done > 0) return (strong: '$left left today.', rest: ' $done done.');
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    final allYesterday = plan.overdue.every((i) => i.when!.day == yesterday);
-    final overText = allYesterday ? '$over from yesterday' : '$over overdue';
-    if (plan.forToday == 0) {
-      return (
-        strong: allYesterday ? '$over left from yesterday.' : '$over overdue.',
-        rest: '',
-      );
-    }
-    return (
-      strong: '${plan.forToday} for today',
-      rest: over == 0 ? '.' : ', $overText.',
-    );
-  }
-
-  /// Greeting, date, and one line about the day — nothing else competes
-  /// with the first glance.
-  Widget _buildHomeIntro(DateTime now, TodayPlan plan, {String lead = ''}) {
-    final subline = _homeSubline(plan, now);
-    final greeting = now.hour < 12
-        ? 'Good morning'
-        : now.hour < 18
-            ? 'Good afternoon'
-            : 'Good evening';
-    final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            button: true,
-            hint: _displayName == null ? 'Add your name' : 'Change your name',
-            child: GestureDetector(
-              onTap: _editDisplayName,
-              child: Text(
-                _displayName == null ? greeting : '$greeting, $_displayName',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.8,
-                      color: c.fg,
-                    ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          AnimatedSwitcher(
-            duration: AppMotion.duration(context, AppMotion.base),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (lead.isNotEmpty) TextSpan(text: lead),
-                  if (subline.strong.isNotEmpty)
-                    TextSpan(
-                      text: subline.strong,
-                      style: TextStyle(
-                        color: c.fg,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  TextSpan(text: subline.rest),
-                ],
-              ),
-              key: ValueKey('$lead${subline.strong}${subline.rest}'),
-              style: TextStyle(fontSize: AppType.t15, color: c.muted),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Calendar-month finance totals for the home snapshot, scoped to the

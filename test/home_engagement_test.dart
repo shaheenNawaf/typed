@@ -59,95 +59,49 @@ void main() {
         type: 'todo',
       );
 
-  testWidgets('the subline speaks to the day', (tester) async {
-    await pumpHome(tester, [
-      list('- [ ] a — ${dayLabel()}\n- [ ] b — ${dayLabel()}\n'
-          '- [ ] c — ${dayLabel(-1)}\n'),
-    ]);
-    expect(find.text('2 for today, 1 from yesterday.'), findsOneWidget);
-  });
-
-  testWidgets('a day with only undated tasks says nothing is due',
+  testWidgets('the day sits in sections: overdue and undated under Anytime',
       (tester) async {
-    await pumpHome(tester, [list('- [ ] a\n- [ ] b\n')]);
-    expect(find.text('A free day.'),
-        findsOneWidget);
+    await pumpHome(tester, [
+      list('- [ ] a — ${dayLabel()}\n- [ ] b\n- [ ] c — ${dayLabel(-1)}\n'),
+    ]);
+    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Due yesterday · Errands'), findsOneWidget);
+    expect(find.text('a'), findsOneWidget);
+    expect(find.text('b'), findsOneWidget);
+    expect(find.text('c'), findsOneWidget);
   });
 
-  testWidgets('finishing tasks is acknowledged, not just emptied',
+  testWidgets('a ticked task stays a beat, then joins the done line',
       (tester) async {
     await pumpHome(tester, [list('- [ ] only one — ${dayLabel()}\n')]);
-    expect(find.text('1 for today.'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Complete only one'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // Still on screen, ticked, before it tidies away.
+    expect(find.text('only one'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('1 done · only one'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('home_done_today_v1'), contains('only one'));
+  });
+
+  testWidgets('the next timed task is the Up next card, with a countdown',
+      (tester) async {
+    final now = DateTime.now();
+    final at3 = SpokenWhen(DateTime(now.year, now.month, now.day), hour: 15);
+    await pumpHome(tester, [list('- [ ] Call Ate Joy — ${at3.label}\n')]);
+    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Free until 3:00 PM'), findsOneWidget);
+    expect(find.textContaining('in 3 h'), findsOneWidget);
 
     await tester.tap(find.text('Done'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(find.text('All clear.'), findsOneWidget);
-    expect(find.text('You finished 1 task today.'), findsOneWidget);
-    expect(
-      find.text('You finished 1 task today. Nothing else due.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('an older page resurfaces, and Not today puts it away',
-      (tester) async {
-    await pumpHome(tester, [
-      Note(
-        id: 'old',
-        title: 'Ideas for the garden',
-        content: 'Raised beds along the fence, tomatoes and basil first.',
-        tags: const [],
-        updatedAt: DateTime.now().subtract(const Duration(days: 40)),
-      ),
-    ]);
-    expect(find.text('FROM 5 WEEKS AGO'), findsOneWidget);
-    expect(find.text('Ideas for the garden'), findsWidgets);
-
-    await tester.ensureVisible(find.text('Not today'));
-    await tester.tap(find.text('Not today'));
-    await tester.pump();
-    expect(find.text('FROM 5 WEEKS AGO'), findsNothing);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt('resurface_hidden_day_v1'), isNotNull);
-  });
-
-  testWidgets('fresh pages are not resurfaced', (tester) async {
-    await pumpHome(tester, [
-      Note(
-        id: 'new',
-        title: 'Today',
-        content: 'Something written just now, long enough to preview.',
-        tags: const [],
-      ),
-    ]);
-    expect(find.text('FROM 5 WEEKS AGO'), findsNothing);
-  });
-
-  testWidgets('tapping the greeting sets the name it greets you by',
-      (tester) async {
-    await pumpHome(tester, [list('- [ ] a\n')]);
-    final greeting =
-        find.textContaining(RegExp(r'^Good (morning|afternoon|evening)$'));
-    expect(greeting, findsOneWidget);
-
-    await tester.tap(greeting);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('What should we call you?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'Sam');
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(
-      find.textContaining(RegExp(r'^Good (morning|afternoon|evening), Sam$')),
-      findsOneWidget,
-    );
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('display_name_v1'), 'Sam');
+    expect(find.text('UP NEXT'), findsNothing);
+    expect(find.textContaining('Done: Call Ate Joy'), findsOneWidget);
   });
 
   testWidgets('evening with nothing open offers to set up tomorrow',
@@ -158,9 +112,8 @@ void main() {
     await pumpHome(tester, [list('- [x] done already\n')]);
 
     expect(find.textContaining('TOMORROW ·'), findsOneWidget);
-    expect(find.text('TODAY'), findsNothing);
+    expect(find.text('UP NEXT'), findsNothing);
     expect(find.text('LEFT FROM TODAY'), findsNothing);
-    expect(find.text('Nothing set for tomorrow yet.'), findsOneWidget);
     final field =
         find.widgetWithText(TextField, 'Add something for tomorrow');
     await tester.enterText(field, 'Water the plants');
@@ -171,7 +124,6 @@ void main() {
     // Dated for tomorrow in the Inbox, so it's listed under Tomorrow.
     expect(find.textContaining('Added to tomorrow'), findsOneWidget);
     expect(find.text('Water the plants'), findsOneWidget);
-    expect(find.text('Here’s tomorrow.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     final saved = await tester.runAsync(() => NoteStorage().loadResult());
     final inbox = saved!.items.singleWhere((n) => n.title == 'Inbox');
@@ -186,7 +138,6 @@ void main() {
     await pumpHome(tester, [list('- [ ] still open — ${dayLabel()}\n')]);
     expect(find.text('LEFT FROM TODAY'), findsOneWidget);
     expect(find.text('still open'), findsOneWidget);
-    expect(find.text('1 left over from today.'), findsOneWidget);
 
     await tester.tap(find.text('Move to tomorrow'));
     await tester.pump();
@@ -221,7 +172,7 @@ void main() {
     final tonight =
         SpokenWhen(DateTime(now.year, now.month, now.day), hour: 21).label;
     await pumpHome(tester, [list('- [ ] Call Lola — $tonight\n')]);
-    expect(find.text('TODAY'), findsOneWidget);
+    expect(find.text('UP NEXT'), findsOneWidget);
     expect(find.text('Call Lola'), findsOneWidget);
     expect(find.textContaining('TOMORROW ·'), findsOneWidget);
     expect(find.text('LEFT FROM TODAY'), findsNothing);
@@ -255,7 +206,6 @@ void main() {
     expect(find.text('—'), findsOneWidget); // no task count kept yet
     expect(find.text('voice memo'), findsOneWidget);
     expect(find.text('Nothing spent last week.'), findsOneWidget);
-    expect(find.textContaining('New week. '), findsOneWidget);
 
     await tester.tap(find.text('Hide'));
     await tester.pump();
@@ -267,7 +217,7 @@ void main() {
   testWidgets('finished tasks are logged by day for the recap',
       (tester) async {
     await pumpHome(tester, [list('- [ ] one — ${dayLabel()}\n')]);
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.bySemanticsLabel('Complete one'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));

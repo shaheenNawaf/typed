@@ -1,4 +1,5 @@
 import '../models/note.dart';
+import 'task_dates.dart';
 
 /// Display-layer helpers for markdown-backed content.
 ///
@@ -146,7 +147,12 @@ String plainProse(String content) {
 /// Replaces both legacy strippers (home char-class and note_list chain) so
 /// every surface shows the same words.
 String contentPreview(String content, {int maxChars = 120}) {
+  // A task's date is said on the task row, not in a preview of the list.
   var text = content
+      .replaceAllMapped(
+        RegExp(r'^(\s*[-*+]\s+\[[ xX]\]\s*)(.*)$', multiLine: true),
+        (m) => '${m[1]}${stripTaskDate(m[2]!)}',
+      )
       .replaceAll(RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s*', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*---+\s*$', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*\|.*$', multiLine: true), '')

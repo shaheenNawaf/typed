@@ -60,7 +60,7 @@ class WorkspaceSheet extends StatelessWidget {
       backgroundColor: c.surface,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.panel)),
       ),
       builder: (sheet) {
         void then(VoidCallback action) {
@@ -117,7 +117,7 @@ class WorkspaceSheet extends StatelessWidget {
             Text(
               'Typed',
               style: TextStyle(
-                fontSize: 18,
+                fontSize: AppType.t22,
                 fontWeight: FontWeight.w600,
                 color: c.fg,
                 letterSpacing: -0.2,
@@ -202,14 +202,14 @@ class WorkspaceSheet extends StatelessWidget {
       child: Material(
         color: active ? c.fg.withValues(alpha: 0.06) : c.listBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           side: BorderSide(
             color: active ? c.fg.withValues(alpha: 0.25) : Colors.transparent,
           ),
         ),
         child: InkWell(
           onTap: () => onFilter(id),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(

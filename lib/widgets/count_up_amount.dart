@@ -16,7 +16,8 @@ class CountUpAmount extends StatelessWidget {
   /// Style for the digits AND the base for the currency symbol span.
   final TextStyle style;
 
-  /// Sets the centavos smaller and dimmer ([splitCentsSpans]).
+  /// Sets the centavos smaller and dimmer ([splitCentsSpans]): the identity's
+  /// one money format for totals (docs/VISUAL-IDENTITY.md).
   final bool splitCents;
 
   const CountUpAmount({
@@ -24,7 +25,7 @@ class CountUpAmount extends StatelessWidget {
     required this.minor,
     required this.currency,
     required this.style,
-    this.splitCents = false,
+    this.splitCents = true,
   });
 
   @override
@@ -37,8 +38,13 @@ class CountUpAmount extends StatelessWidget {
         TextSpan(
           style: style,
           children: splitCents
-              ? moneySpansSplit(value.round(), currency, style, scale: 0.5,
-                  alpha: 0.55)
+              ? moneySpansSplit(
+                  value.round(),
+                  currency,
+                  style,
+                  scale: 0.5,
+                  alpha: 0.55,
+                )
               : moneySpans(value.round(), currency, style),
         ),
       ),

@@ -32,6 +32,8 @@ import 'voice_memo_sheet.dart';
 import '../utils/notifications.dart';
 import '../voice/transcriber.dart';
 import 'table_picker_sheet.dart';
+import 'land_glow.dart';
+import 'swipe_row.dart';
 import 'task_row.dart';
 
 class Editor extends StatefulWidget {
@@ -1458,9 +1460,7 @@ class _EditorState extends State<Editor> {
                             bottom: 6,
                           ),
                           child: Text(
-                            relativeDayLabel(
-                              sortedEntries[i].date,
-                            ).toUpperCase(),
+                            dayGroupLabel(sortedEntries[i].date).toUpperCase(),
                             style: TextStyle(
                               fontSize: AppType.t10,
                               fontFamily: context.colors.monoFontFamily,
@@ -1760,7 +1760,7 @@ class _EditorState extends State<Editor> {
         children: [
           Row(
             children: [
-              Flexible(
+              Expanded(
                 child: _summaryCard(
                   'EXPENSES',
                   totalExpenses,
@@ -1769,7 +1769,7 @@ class _EditorState extends State<Editor> {
                 ),
               ),
               const SizedBox(width: 8),
-              Flexible(
+              Expanded(
                 child: _summaryCard(
                   'INCOME',
                   totalIncome,
@@ -1787,16 +1787,18 @@ class _EditorState extends State<Editor> {
   }
 
   Widget _summaryCard(String label, int value, Color color, String currency) {
+    // Neutral tile; only the number carries the colour (VISUAL-IDENTITY.md).
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withAlpha(20),
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: context.colors.border),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
@@ -1805,21 +1807,25 @@ class _EditorState extends State<Editor> {
             style: TextStyle(
               fontSize: AppType.t11,
               fontWeight: FontWeight.w500,
-              color: color,
+              color: context.colors.muted,
               letterSpacing: 0.5,
             ),
           ),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text.rich(
               TextSpan(
-                style: TextStyle(
-                  fontSize: AppType.t22,
-                  fontWeight: FontWeight.bold,
-                  color: color,
+                children: moneySpansSplit(
+                  value,
+                  currency,
+                  TextStyle(
+                    fontSize: AppType.t22,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
                 ),
-                children: moneySpans(value, currency, null),
               ),
               maxLines: 1,
             ),
@@ -1832,146 +1838,118 @@ class _EditorState extends State<Editor> {
   Widget _buildTransactionItem(Note note, MoneyEntry e) {
     final effectiveCurrency = e.currency ?? note.currency;
     final effectiveType = e.type ?? note.type;
+    final c = context.colors;
+    final income = effectiveType == 'income';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(
-              _categoryIcon(e.category),
-              size: 20,
-              color: context.colors.muted,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    e.category,
-                    style: TextStyle(
-                      fontSize: AppType.t13_5,
-                      color: context.colors.fg,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (e.note != null && e.note!.isNotEmpty)
-                    Text(
-                      e.note!,
-                      style: TextStyle(
-                        fontSize: AppType.t11,
-                        color: context.colors.muted,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            // Flexible so the 44dp row actions never force an overflow at narrow
-            // widths; the FittedBox already scales the amount down gracefully.
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 120),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
+    // Tap edits, swipe left deletes (with Undo): no pencil or × per row,
+    // the same gestures as task rows (VISUAL-IDENTITY.md, "Rows").
+    final row = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => EntrySheet.show(
+          context,
+          entry: e,
+          onSave: _addOrUpdateEntry,
+          onDelete: () => _removeEntry(e.id),
+          currencySymbol: currencySymbol(effectiveCurrency),
+          noteCurrency: note.currency,
+          noteType: note.type,
+          customCategories: widget.customCategories,
+          recentCategories: widget.recentCategories,
+          onCategoryUsed: widget.onCategoryUsed,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(
+              children: [
+                Icon(_categoryIcon(e.category), size: 20, color: c.muted),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            fontSize: AppType.t13_5,
-                            fontWeight: FontWeight.w500,
-                            color: effectiveType == 'income'
-                                ? context.colors.income
-                                : context.colors.expense,
-                          ),
-                          children: [
-                            // Sign is the primary cue, color secondary (05-D1 a11y).
-                            TextSpan(
-                              text: effectiveType == 'income' ? '+' : '\u2212',
-                            ),
-                            ...moneySpans(e.amount, effectiveCurrency, null),
-                          ],
+                      Text(
+                        e.category,
+                        style: TextStyle(
+                          fontSize: AppType.t15,
+                          fontWeight: FontWeight.w500,
+                          color: c.fg,
                         ),
                         maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        e.date.year == DateTime.now().year
-                            ? dayLabel(e.date)
-                            : '${dayLabel(e.date)} ${e.date.year}',
-                        style: TextStyle(
-                          fontSize: AppType.t10,
-                          fontFamily: context.colors.monoFontFamily,
-                          color: context.colors.muted,
+                      if (e.note != null && e.note!.isNotEmpty)
+                        Text(
+                          e.note!,
+                          style: TextStyle(
+                            fontSize: AppType.t12,
+                            color: c.muted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            if (e.isRecurring)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Icon(Icons.loop, size: 12, color: context.colors.muted),
-              ),
-            InkWell(
-              onTap: () => EntrySheet.show(
-                context,
-                entry: e,
-                onSave: _addOrUpdateEntry,
-                onDelete: () => _removeEntry(e.id),
-                currencySymbol: currencySymbol(effectiveCurrency),
-                noteCurrency: note.currency,
-                noteType: note.type,
-                customCategories: widget.customCategories,
-                recentCategories: widget.recentCategories,
-                onCategoryUsed: widget.onCategoryUsed,
-              ),
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: Tooltip(
-                    message: 'Edit entry',
-                    child: Icon(
-                      Icons.edit_outlined,
-                      size: 14,
-                      color: context.colors.muted,
+                const SizedBox(width: 12),
+                if (e.isRecurring)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(Icons.loop, size: 12, color: c.muted),
+                  ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          // Sign is the primary cue, colour secondary (05-D1 a11y).
+                          TextSpan(
+                            text: income ? '+' : '\u2212',
+                            style: TextStyle(
+                              fontSize: AppType.t15,
+                              fontWeight: FontWeight.w600,
+                              color: income ? c.income : c.expense,
+                            ),
+                          ),
+                          ...moneySpansSplit(
+                            e.amount,
+                            effectiveCurrency,
+                            TextStyle(
+                              fontSize: AppType.t15,
+                              fontWeight: FontWeight.w600,
+                              color: income ? c.income : c.expense,
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-            InkWell(
-              onTap: () => _removeEntry(e.id),
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: Tooltip(
-                    message: 'Delete entry',
-                    child: Icon(
-                      Icons.close,
-                      size: 14,
-                      color: context.colors.muted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
+      ),
+    );
+    return SwipeRow(
+      key: ValueKey('entry-${e.id}'),
+      end: SwipeAction(
+        icon: Icons.delete_outline,
+        label: 'Delete',
+        color: c.destructive,
+        onCommit: () => _removeEntry(e.id),
+      ),
+      child: Semantics(
+        button: true,
+        label: 'Edit entry',
+        child: LandGlow(landedKey: e.id, child: row),
       ),
     );
   }
@@ -2269,6 +2247,10 @@ class _EditorState extends State<Editor> {
               const SizedBox(height: 16),
               TaskCompletedToggle(
                 count: done.length,
+                names: [
+                  for (final (_, item) in done.reversed)
+                    stripInlineMarkdown(item.text),
+                ],
                 expanded: _showCompleted,
                 onToggle: () =>
                     setState(() => _showCompleted = !_showCompleted),
@@ -2309,27 +2291,27 @@ class _EditorState extends State<Editor> {
                 addNext: true,
                 originalText: item.text,
               ),
-              onTapOutside: (_) => _submitEdit(
-                item.lineIndex,
-                index,
-                originalText: item.text,
-              ),
+              onTapOutside: (_) =>
+                  _submitEdit(item.lineIndex, index, originalText: item.text),
             )
           : null,
     );
     if (editing) return row;
-    return Dismissible(
+    // The app's one swipe feel: right ticks (or unticks), left deletes with
+    // Undo.
+    return SwipeRow(
       key: ValueKey('task-${item.lineIndex}-${item.text}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => _deleteItem(item.lineIndex),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: c.destructive.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Icon(Icons.delete_outline, size: 20, color: c.destructive),
+      start: SwipeAction(
+        icon: item.checked ? Icons.undo_rounded : Icons.check_rounded,
+        label: item.checked ? 'Not done' : 'Done',
+        color: c.accent,
+        onCommit: () => _toggleItem(item.lineIndex, !item.checked),
+      ),
+      end: SwipeAction(
+        icon: Icons.delete_outline,
+        label: 'Delete',
+        color: c.destructive,
+        onCommit: () => _deleteItem(item.lineIndex),
       ),
       child: row,
     );
@@ -2895,7 +2877,7 @@ class _EditorState extends State<Editor> {
             'Nothing here yet',
             style: _editorFont(
               display: true,
-              fontSize: 18,
+              fontSize: AppType.t22,
               fontWeight: FontWeight.w500,
               color: context.colors.muted.withAlpha(100),
               height: 1.3,
@@ -2960,7 +2942,7 @@ MarkdownStyleSheet _buildMarkdownStyle(
   return MarkdownStyleSheet(
     h1: editorFont(
       display: true,
-      fontSize: 24,
+      fontSize: AppType.t28,
       fontWeight: FontWeight.w700,
       color: c.fg,
       letterSpacing: -0.02,
@@ -2968,7 +2950,7 @@ MarkdownStyleSheet _buildMarkdownStyle(
     ),
     h2: editorFont(
       display: true,
-      fontSize: 18,
+      fontSize: AppType.t22,
       fontWeight: FontWeight.w600,
       color: c.fg,
       letterSpacing: -0.01,

@@ -83,6 +83,15 @@ String relativeDayLabel(DateTime d, {DateTime? now}) {
   return '${d.month}/${d.day}';
 }
 
+/// Day header for ledger day groups: "Today · Sep 28", "Yesterday · Sep 27",
+/// "Wed · Sep 24". [relativeDayLabel] decides the Today/Yesterday wording;
+/// every other day gets its weekday abbreviation.
+String dayGroupLabel(DateTime d, {DateTime? now}) {
+  final rel = relativeDayLabel(d, now: now);
+  if (rel == 'Today' || rel == 'Yesterday') return '$rel · ${dayLabel(d)}';
+  return '${kWeekdayNamesShort[d.weekday - 1]} · ${dayLabel(d)}';
+}
+
 /// Human name for a finance period window anchored at [now].
 ///
 /// 'week' -> "This week", 'month' -> "September 2026", 'year' -> "2026",

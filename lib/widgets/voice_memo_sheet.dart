@@ -5,14 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 import '../voice/spend_parser.dart';
 import '../voice/transcriber.dart';
 import '../voice/voice_feedback.dart';
+import '../voice/voice_highlight.dart';
 import '../voice/voice_shaper.dart';
 import '../voice/when_parser.dart';
 import 'entry_sheet.dart' show kDefaultCategories;
 import 'home_modules.dart';
+import 'mobile_nav.dart';
 import 'quiet_choice.dart';
 import 'task_row.dart';
 
@@ -133,6 +136,9 @@ class VoiceMemoSheet extends StatefulWidget {
     String currencySymbol = '',
   }) {
     final c = context.colors;
+    // Opened from the dock's + (tap menu or hold): grow out of that corner
+    // and shrink back into it (docs/VISUAL-IDENTITY.md, "Voice sheet").
+    final fromCreate = appendTo == null && MobileNav.createKeyRect() != null;
     return showModalBottomSheet<VoiceMemoResult>(
       context: context,
       isScrollControlled: true,
@@ -140,13 +146,24 @@ class VoiceMemoSheet extends StatefulWidget {
       backgroundColor: c.surface,
       constraints: const BoxConstraints(maxWidth: 640),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.panel),
+        ),
       ),
-      builder: (_) => VoiceMemoSheet(
-        lists: lists,
-        appendTo: appendTo,
-        currencySymbol: currencySymbol,
-      ),
+      builder: (context) {
+        final sheet = VoiceMemoSheet(
+          lists: lists,
+          appendTo: appendTo,
+          currencySymbol: currencySymbol,
+        );
+        final route = ModalRoute.of(context)?.animation;
+        if (!fromCreate ||
+            route == null ||
+            MediaQuery.disableAnimationsOf(context)) {
+          return sheet;
+        }
+        return _GrowFromCreate(animation: route, child: sheet);
+      },
     );
   }
 
@@ -157,7 +174,16 @@ class VoiceMemoSheet extends StatefulWidget {
 enum _Phase { preparing, listening, problem, review }
 
 class _VoiceMemoSheetState extends State<VoiceMemoSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  /// New words fade up out of a blur (docs/VISUAL-IDENTITY.md, "Voice
+  /// sheet"): everything from [_settled] on is still arriving.
+  late final AnimationController _wordsIn = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 260),
+  );
+  int _settled = 0;
+
   late final Transcriber _transcriber = VoiceMemo.createTranscriber();
   // Not `late`: a lazily-made controller was first created inside
   // dispose() when the sheet opened straight into a recovered draft.
@@ -274,7 +300,9 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         if (!mounted) return;
         // Never let a blank update erase words already on screen.
         if (text.trim().isEmpty && _live.trim().isNotEmpty) return;
+        final was = _transcript;
         setState(() => _live = text);
+        _markArriving(was, _transcript);
         _saveDraft();
       },
       onLevel: (level) {
@@ -472,6 +500,13 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     });
   }
 
+  /// Whether Save has anything to save for the chosen kind.
+  bool get _hasSomethingToAdd => switch (_kind) {
+    VoiceKind.todo => _liveTasks.isNotEmpty,
+    VoiceKind.expense => _spendsOut.isNotEmpty,
+    _ => _title.text.trim().isNotEmpty || _body.text.trim().isNotEmpty,
+  };
+
   List<_TaskEdit> get _liveTasks =>
       _tasks.where((t) => t.ctrl.text.trim().isNotEmpty).toList();
 
@@ -497,7 +532,29 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         ),
   ];
 
-  void _save() {
+  /// Save: the result cards drop away first, then the sheet closes (and,
+  /// opened from +, shrinks back into it).
+  bool _dropping = false;
+
+  Future<void> _save() async {
+    if (_dropping) return;
+    final cards = _kind == VoiceKind.expense
+        ? _spends.length
+        : _kind == VoiceKind.todo
+        ? _tasks.length
+        : 0;
+    if (cards > 0 && !MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _dropping = true);
+      HapticFeedback.lightImpact();
+      await Future.delayed(
+        Duration(milliseconds: 200 + 30 * cards.clamp(0, 6)),
+      );
+      if (!mounted) return;
+    }
+    _finishSave();
+  }
+
+  void _finishSave() {
     final title = _title.text.trim();
     final todo = _kind == VoiceKind.todo;
     final content = todo
@@ -514,10 +571,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           usedModel: _refined,
           modelMs: _refineMs,
           // Changed by hand, or saved as something the draft did not say.
-          edited: _touched ||
+          edited:
+              _touched ||
               _heardBeforeFix != null ||
-              (draft != null &&
-                  (draft.kind != _kind || draft.title != title)),
+              (draft != null && (draft.kind != _kind || draft.title != title)),
           locale: SystemTranscriber.lastLocale,
           savedKind: _kind.name,
           savedTitle: title,
@@ -570,6 +627,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
   void dispose() {
     _ticker?.cancel();
     _pulse.dispose();
+    _wordsIn.dispose();
     if (_phase == _Phase.listening || _phase == _Phase.preparing) {
       // Swiped away mid-memo: the draft is already saved; just stop the mic.
       _transcriber.cancel();
@@ -646,6 +704,82 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     ),
   );
 
+  /// The words in [now] that were not in [was] fade in; a recogniser that
+  /// rewrites its guess re-fades only from the first changed word.
+  void _markArriving(String was, String now) {
+    var same = 0;
+    final max = was.length < now.length ? was.length : now.length;
+    while (same < max && was.codeUnitAt(same) == now.codeUnitAt(same)) {
+      same++;
+    }
+    if (same == now.length) return;
+    // Back to the start of the word, so a word never half-fades.
+    // A change mid-word re-fades that whole word, never half of it.
+    if (now[same].trim().isNotEmpty) {
+      while (same > 0 && now[same - 1].trim().isNotEmpty) {
+        same--;
+      }
+    }
+    _settled = same;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _wordsIn.value = 1;
+    } else {
+      _wordsIn.forward(from: 0);
+    }
+  }
+
+  /// The live transcript with what the app understood lit up as it is said:
+  /// money in the income colour, task cues and days or times in the accent
+  /// (docs/VISUAL-IDENTITY.md, "Voice sheet").
+  TextSpan _litTranscript(BuildContext context, String text) {
+    final c = context.colors;
+    final spans = <TextSpan>[];
+    final v = _wordsIn.value;
+    final settled = _settled.clamp(0, text.length);
+    void add(int a, int b, Color color, FontWeight? weight) {
+      if (b <= a) return;
+      // Settled words, then the arriving ones: fading in, sharpening.
+      final cut = settled.clamp(a, b);
+      if (cut > a) {
+        spans.add(
+          TextSpan(
+            text: text.substring(a, cut),
+            style: TextStyle(color: color, fontWeight: weight),
+          ),
+        );
+      }
+      if (b > cut) {
+        spans.add(
+          TextSpan(
+            text: text.substring(cut, b),
+            style: TextStyle(
+              fontWeight: weight,
+              foreground: Paint()
+                ..color = color.withValues(alpha: color.a * v)
+                ..maskFilter = v >= 1
+                    ? null
+                    : MaskFilter.blur(BlurStyle.normal, 3 * (1 - v)),
+            ),
+          ),
+        );
+      }
+    }
+
+    var at = 0;
+    for (final h in voiceHighlights(text)) {
+      add(at, h.start, c.fg, null);
+      add(
+        h.start,
+        h.end,
+        h.mark == VoiceMark.money ? c.income : c.accent,
+        FontWeight.w600,
+      );
+      at = h.end;
+    }
+    add(at, text.length, c.fg, null);
+    return TextSpan(children: spans);
+  }
+
   Widget _listening(BuildContext context) {
     final c = context.colors;
     final secs = _seconds;
@@ -676,7 +810,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             Text(
               time,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppType.t13_5,
                 color: c.muted,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -712,19 +846,22 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                           : 'Start talking. “New task…” starts a task; “spent 250 on '
                                 'lunch” logs money.',
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: AppType.t15,
                         height: 1.45,
                         color: c.muted,
                       ),
                     )
                   : Semantics(
                       liveRegion: true,
-                      child: Text(
-                        _transcript,
-                        style: TextStyle(
-                          fontSize: 17,
-                          height: 1.45,
-                          color: c.fg,
+                      child: AnimatedBuilder(
+                        animation: _wordsIn,
+                        builder: (context, _) => Text.rich(
+                          _litTranscript(context, _transcript),
+                          style: TextStyle(
+                            fontSize: AppType.t15,
+                            height: 1.45,
+                            color: c.fg,
+                          ),
                         ),
                       ),
                     ),
@@ -739,7 +876,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             Expanded(
               child: Text(
                 'Transcribed on this device',
-                style: TextStyle(fontSize: 12, color: c.muted),
+                style: TextStyle(fontSize: AppType.t12, color: c.muted),
               ),
             ),
             TextButton(
@@ -785,7 +922,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             title,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 16,
+              fontSize: AppType.t15,
               fontWeight: FontWeight.w600,
               color: c.fg,
             ),
@@ -794,7 +931,11 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           Text(
             body,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13.5, height: 1.4, color: c.muted),
+            style: TextStyle(
+              fontSize: AppType.t13_5,
+              height: 1.4,
+              color: c.muted,
+            ),
           ),
           const SizedBox(height: 18),
           Row(
@@ -831,7 +972,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: AppType.t13_5,
                         fontWeight: FontWeight.w600,
                         color: c.muted,
                       ),
@@ -863,19 +1004,19 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   const SizedBox(width: 6),
                   Text(
                     'Refining…',
-                    style: TextStyle(fontSize: 12, color: c.muted),
+                    style: TextStyle(fontSize: AppType.t12, color: c.muted),
                   ),
                 ],
               )
             else if (_refined)
               Text(
                 'Shaped on this device',
-                style: TextStyle(fontSize: 12, color: c.muted),
+                style: TextStyle(fontSize: AppType.t12, color: c.muted),
               )
             else if (_recovered)
               Text(
                 'From your last memo',
-                style: TextStyle(fontSize: 12, color: c.muted),
+                style: TextStyle(fontSize: AppType.t12, color: c.muted),
               ),
           ],
         ),
@@ -887,7 +1028,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             onChanged: (_) => _titleEdited = _touched = true,
             textCapitalization: TextCapitalization.sentences,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: AppType.t22,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
               color: c.fg,
@@ -912,7 +1053,11 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                     minLines: 3,
                     maxLines: null,
                     textCapitalization: TextCapitalization.sentences,
-                    style: TextStyle(fontSize: 16, height: 1.5, color: c.fg),
+                    style: TextStyle(
+                      fontSize: AppType.t15,
+                      height: 1.5,
+                      color: c.fg,
+                    ),
                     decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
@@ -954,13 +1099,24 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
               child: const Text('Discard'),
             ),
             const SizedBox(width: 6),
-            _InkButton(
-              label: widget.appendTo != null
-                  ? 'Add'
-                  : _kind == VoiceKind.expense
-                  ? 'Log'
-                  : 'Save',
-              onPressed: _save,
+            // ✓ lights up once there is something to add, and follows
+            // every edit (the fields change without a rebuild).
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                _title,
+                _body,
+                for (final t in _tasks) t.ctrl,
+                for (final e in _spends) e.amount,
+              ]),
+              builder: (context, _) => _InkButton(
+                label: widget.appendTo != null
+                    ? 'Add'
+                    : _kind == VoiceKind.expense
+                    ? 'Log'
+                    : 'Save',
+                icon: Icons.check_rounded,
+                onPressed: _hasSomethingToAdd ? _save : null,
+              ),
             ),
           ],
         ),
@@ -979,7 +1135,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       padding: const EdgeInsets.only(top: 6),
       child: Row(
         children: [
-          Text('Save to', style: TextStyle(fontSize: 13, color: c.muted)),
+          Text(
+            'Save to',
+            style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
+          ),
           const SizedBox(width: 6),
           Flexible(
             child: PopupMenuButton<String>(
@@ -1002,7 +1161,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: AppType.t13_5,
                           fontWeight: FontWeight.w600,
                           color: c.fg,
                         ),
@@ -1045,13 +1204,17 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
             decoration: BoxDecoration(
               color: c.fg.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: TextField(
               controller: _transcriptCtrl,
               minLines: 2,
               maxLines: 6,
-              style: TextStyle(fontSize: 14.5, height: 1.45, color: c.fg),
+              style: TextStyle(
+                fontSize: AppType.t15,
+                height: 1.45,
+                color: c.fg,
+              ),
               decoration: const InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
@@ -1085,7 +1248,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.panel),
             onTap: () => _pickWhen(t),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1093,7 +1256,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                 color: when == null
                     ? Colors.transparent
                     : c.fg.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.panel),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1103,7 +1266,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   Text(
                     when?.label ?? 'Add date',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppType.t12,
                       color: when == null ? c.muted : c.fg,
                       fontWeight: when == null
                           ? FontWeight.w400
@@ -1202,9 +1365,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < _spends.length; i++)
-          Padding(
+          _ResultCard(
             key: ObjectKey(_spends[i]),
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            index: i,
+            dropping: _dropping,
             child: Row(
               children: [
                 Semantics(
@@ -1213,7 +1377,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                       ? 'Income, tap for expense'
                       : 'Expense, tap for income',
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.panel),
                     onTap: () => setState(() {
                       _touched = true;
                       final e = _spends[i];
@@ -1255,7 +1419,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                       decimal: true,
                     ),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: AppType.t15,
                       fontWeight: FontWeight.w600,
                       color: c.fg,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -1285,7 +1449,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                     ),
                     child: Text(
                       _spends[i].category,
-                      style: TextStyle(fontSize: 12.5, color: c.muted),
+                      style: TextStyle(fontSize: AppType.t12, color: c.muted),
                     ),
                   ),
                 ),
@@ -1327,47 +1491,51 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < _tasks.length; i++)
-          Column(
+          _ResultCard(
             key: ObjectKey(_tasks[i]),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: ExcludeSemantics(
-                      child: TaskCheck(done: false, onTap: () {}, size: 20),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _tasks[i].ctrl,
-                      onChanged: (_) => _touched = true,
-                      // Wrap: a dated task ("… — Sun, Oct 25") ran off the edge.
-                      minLines: 1,
-                      maxLines: 3,
-                      textCapitalization: TextCapitalization.sentences,
-                      style: taskTextStyle(context, done: false),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(vertical: 10),
+            index: i,
+            dropping: _dropping,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: ExcludeSemantics(
+                        child: TaskCheck(done: false, onTap: () {}, size: 20),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove task',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() {
-                      _touched = true;
-                      _tasks.removeAt(i).ctrl.dispose();
-                    }),
-                    icon: Icon(Icons.close_rounded, size: 16, color: c.muted),
-                  ),
-                ],
-              ),
-              _whenRow(context, _tasks[i]),
-            ],
+                    Expanded(
+                      child: TextField(
+                        controller: _tasks[i].ctrl,
+                        onChanged: (_) => _touched = true,
+                        // Wrap: a dated task ("… — Sun, Oct 25") ran off the edge.
+                        minLines: 1,
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: taskTextStyle(context, done: false),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove task',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() {
+                        _touched = true;
+                        _tasks.removeAt(i).ctrl.dispose();
+                      }),
+                      icon: Icon(Icons.close_rounded, size: 16, color: c.muted),
+                    ),
+                  ],
+                ),
+                _whenRow(context, _tasks[i]),
+              ],
+            ),
           ),
         TaskAddRow(
           dense: true,
@@ -1382,7 +1550,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           const HomeLabel('NOT IN THE LIST'),
           for (var i = 0; i < _other.length; i++)
             InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               onTap: () => setState(() {
                 _touched = true;
                 final text = _other[i].replaceFirst(RegExp(r'[.!?]$'), '');
@@ -1402,7 +1570,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                       child: Text(
                         _other[i],
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppType.t13_5,
                           height: 1.4,
                           color: c.muted,
                         ),
@@ -1421,22 +1589,49 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
 /// The solid ink key used for the sheet's primary action.
 class _InkButton extends StatelessWidget {
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
-  const _InkButton({required this.label, required this.onPressed});
+  /// With an icon (the review's ✓), the key is dim until [onPressed] is
+  /// set, then lights up in the accent with a small spring pop.
+  final IconData? icon;
+
+  const _InkButton({required this.label, required this.onPressed, this.icon});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: c.fg,
-        foregroundColor: c.bg,
-        minimumSize: const Size(88, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    final lit = onPressed != null;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final style = FilledButton.styleFrom(
+      backgroundColor: c.accent,
+      foregroundColor: c.onAccent,
+      disabledBackgroundColor: c.border,
+      disabledForegroundColor: c.muted,
+      animationDuration: reduce ? Duration.zero : AppMotion.effectsDuration,
+      minimumSize: const Size(88, 44),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+    );
+    final text = Text(
+      label,
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    );
+    if (icon == null) {
+      return FilledButton(onPressed: onPressed, style: style, child: text);
+    }
+    return AnimatedScale(
+      scale: lit ? 1 : 0.94,
+      duration: reduce
+          ? Duration.zero
+          : AppMotion.settle(AppMotion.fastSpatial),
+      curve: AppMotion.curve(AppMotion.fastSpatial),
+      child: FilledButton.icon(
+        onPressed: onPressed,
+        style: style,
+        icon: Icon(icon, size: 18),
+        label: text,
+      ),
     );
   }
 }
@@ -1482,4 +1677,142 @@ class _LevelPainter extends CustomPainter {
   bool shouldRepaint(_LevelPainter old) =>
       old.levels.length != levels.length ||
       (levels.isNotEmpty && old.levels.lastOrNull != levels.last);
+}
+
+/// One parsed result (a task or an expense) as a card that pops in: scale
+/// from 0.9 and fade on the fast spatial spring, 40 ms after the one above.
+/// Keyed by its edit object, so only new results pop.
+class _ResultCard extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  /// Saving: drop down and out, 30 ms after the card above.
+  final bool dropping;
+
+  const _ResultCard({
+    super.key,
+    required this.index,
+    required this.child,
+    this.dropping = false,
+  });
+
+  @override
+  State<_ResultCard> createState() => _ResultCardState();
+}
+
+class _ResultCardState extends State<_ResultCard>
+    with TickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(
+    vsync: this,
+    duration: AppMotion.settle(AppMotion.fastSpatial),
+  );
+  late final Animation<double> _spring = CurvedAnimation(
+    parent: _in,
+    curve: AppMotion.curve(AppMotion.fastSpatial),
+  );
+  late final AnimationController _out = AnimationController(
+    vsync: this,
+    duration: AppMotion.effectsDuration,
+  );
+  late final Animation<double> _drop = CurvedAnimation(
+    parent: _out,
+    curve: Curves.easeIn,
+  );
+  Timer? _delay;
+  Timer? _dropDelay;
+
+  @override
+  void didUpdateWidget(_ResultCard old) {
+    super.didUpdateWidget(old);
+    if (widget.dropping && !old.dropping) {
+      _dropDelay = Timer(
+        Duration(milliseconds: 30 * widget.index.clamp(0, 6)),
+        () {
+          if (mounted) _out.forward();
+        },
+      );
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _delay = Timer(Duration(milliseconds: 40 * widget.index.clamp(0, 6)), () {
+      if (mounted) _in.forward();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _in.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _dropDelay?.cancel();
+    _in.dispose();
+    _out.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_spring, _drop]),
+        builder: (context, child) {
+          final v = _spring.value;
+          final d = _drop.value;
+          return Opacity(
+            opacity: (v * (1 - d)).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(0, 48 * d),
+              child: Transform.scale(scale: 0.9 + 0.1 * v, child: child),
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
+          decoration: BoxDecoration(
+            color: c.listBg,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: c.border),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The sheet's way in from the dock's + key: it rises from the bottom-right
+/// corner, scaling up from 0.6 on the default spatial spring, and shrinks
+/// back into it on the way out.
+class _GrowFromCreate extends StatelessWidget {
+  final Animation<double> animation;
+  final Widget child;
+
+  const _GrowFromCreate({required this.animation, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final grow = CurvedAnimation(
+      parent: animation,
+      curve: AppMotion.curve(AppMotion.defaultSpatial),
+      reverseCurve: AppMotion.effects,
+    );
+    return AnimatedBuilder(
+      animation: grow,
+      child: child,
+      builder: (context, child) => Transform.scale(
+        scale: 0.6 + 0.4 * grow.value,
+        alignment: Alignment.bottomRight,
+        child: child,
+      ),
+    );
+  }
 }

@@ -91,7 +91,7 @@ class HomeLabel extends StatelessWidget {
             Text(
               '$dayNumber',
               style: TextStyle(
-                fontSize: 30,
+                fontSize: AppType.t28,
                 height: 1,
                 fontWeight: FontWeight.w600,
                 letterSpacing: -0.8,
@@ -178,7 +178,7 @@ class SoftPill extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppType.t13_5,
               fontWeight: FontWeight.w600,
               color: enabled ? c.fg : c.muted,
             ),
@@ -350,7 +350,7 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
               Text(
                 kWeekdayNamesShort[d.day.weekday - 1].toUpperCase(),
                 style: TextStyle(
-                  fontSize: AppType.t10 + 0.5,
+                  fontSize: AppType.t10,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
                   color: today ? c.fg : c.muted,
@@ -373,7 +373,7 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
                 child: Text(
                   '${d.day.day}',
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: AppType.t15,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.3,
                     color: today ? c.bg : c.fg.withValues(alpha: past ? 0.6 : 1),
@@ -557,7 +557,7 @@ class HomePaydayEmpty extends StatelessWidget {
                     TextSpan(
                       text: '$days ${days == 1 ? 'day' : 'days'}',
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: AppType.t28,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.6,
                         color: c.fg,
@@ -655,7 +655,7 @@ class HomeEmptySection extends StatelessWidget {
                         Text(
                           title,
                           style: TextStyle(
-                            fontSize: AppType.t15 + 1,
+                            fontSize: AppType.t15,
                             fontWeight: FontWeight.w600,
                             color: c.fg,
                           ),
@@ -724,6 +724,9 @@ class HomeCaptureBar extends StatefulWidget {
   /// Currency the offer shows amounts in.
   final String currency;
 
+  /// Focus the field at once (the + menu's quick-add sheet).
+  final bool autofocus;
+
   const HomeCaptureBar({
     super.key,
     required this.onSaveNote,
@@ -731,6 +734,7 @@ class HomeCaptureBar extends StatefulWidget {
     this.onVoice,
     this.onLogSpends,
     this.currency = 'PHP',
+    this.autofocus = false,
   });
 
   @override
@@ -849,6 +853,7 @@ class _HomeCaptureBarState extends State<HomeCaptureBar> {
               child: TextField(
                 controller: _ctrl,
                 focusNode: _focus,
+                autofocus: widget.autofocus,
                 minLines: 1,
                 maxLines: 5,
                 textCapitalization: TextCapitalization.sentences,
@@ -858,13 +863,13 @@ class _HomeCaptureBarState extends State<HomeCaptureBar> {
                 // the keyboard is dismissed.
                 onTapOutside: (_) =>
                     FocusManager.instance.primaryFocus?.unfocus(),
-                style: TextStyle(fontSize: 17, height: 1.35, color: c.fg),
+                style: TextStyle(fontSize: AppType.t15, height: 1.35, color: c.fg),
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   hintText: 'What’s on your mind?',
-                  hintStyle: TextStyle(fontSize: 17, color: c.muted),
+                  hintStyle: TextStyle(fontSize: AppType.t15, color: c.muted),
                 ),
               ),
             ),
@@ -976,7 +981,7 @@ class _MoneyChip extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: AppType.t13_5,
                   fontWeight: FontWeight.w600,
                   color: c.fg,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -1139,7 +1144,7 @@ class _HomeTodayState extends State<HomeToday> {
                         AnimatedDefaultTextStyle(
                           duration: AppMotion.duration(context, AppMotion.base),
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: AppType.t22,
                             height: 1.3,
                             fontWeight: FontWeight.w500,
                             color: done ? c.muted : c.fg,
@@ -1247,7 +1252,7 @@ class _HomeTodayState extends State<HomeToday> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: AppType.t12,
           fontWeight: FontWeight.w600,
           color: color,
         ),
@@ -1439,7 +1444,7 @@ class HomeTaskRows extends StatelessWidget {
             child: Text(
               kTodayGroupNames[group]!.toUpperCase(),
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: AppType.t11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.8,
                 color: c.muted,
@@ -1508,7 +1513,7 @@ class HomeTaskRows extends StatelessWidget {
                 Text(
                   time,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.t13_5,
                     color: overdue ? c.warning : c.muted,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -1630,7 +1635,7 @@ class HomeRecent extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: AppType.t15 + 1,
+                        fontSize: AppType.t15,
                         fontWeight: FontWeight.w600,
                         color: c.fg,
                       ),
@@ -1884,7 +1889,7 @@ class HomeResurfaceCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: AppType.t15 + 1,
+                  fontSize: AppType.t15,
                   fontWeight: FontWeight.w600,
                   color: c.fg,
                 ),
@@ -1939,7 +1944,7 @@ class HomePaydayCard extends StatelessWidget {
     final c = context.colors;
     final cur = money.currency;
     final big = TextStyle(
-      fontSize: 26,
+      fontSize: AppType.t28,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.6,
       color: c.fg,
@@ -1951,7 +1956,7 @@ class HomePaydayCard extends StatelessWidget {
       letterSpacing: 0,
       color: c.muted,
     );
-    final small = TextStyle(fontSize: 13, color: c.muted);
+    final small = TextStyle(fontSize: AppType.t13_5, color: c.muted);
     final payday = ordinal(money.cutoff.nextPayday.day);
     final budget = money.budget;
     final evening = now.hour >= 18 && money.todaySpent > 0;
@@ -1994,16 +1999,20 @@ class HomePaydayCard extends StatelessWidget {
       final status = money.status;
       final over = status == PaceStatus.overBudget;
       final left = money.left!;
+      // The daily amount leads: it's the number to act on at the till
+      // (Cashew, Spendee). The total moves to the small line.
       body = [
         Text.rich(
           TextSpan(
-            children: [
-              ...wholeMoneySpans(over ? -left : left, cur, big),
-              TextSpan(
-                text: over ? ' over budget' : ' left until the $payday',
-                style: quiet,
-              ),
-            ],
+            children: over
+                ? [
+                    ...wholeMoneySpans(-left, cur, big),
+                    TextSpan(text: ' over budget', style: quiet),
+                  ]
+                : [
+                    ...wholeMoneySpans(money.perDayLeft!, cur, big),
+                    TextSpan(text: ' a day', style: quiet),
+                  ],
           ),
         ),
         const SizedBox(height: 14),
@@ -2017,8 +2026,7 @@ class HomePaydayCard extends StatelessWidget {
                     ? '${formatWholeAmount(money.todaySpent, cur)} logged today'
                     : over
                     ? '$days ${days == 1 ? 'day' : 'days'} until payday'
-                    : '${formatWholeAmount(money.perDayLeft!, cur)} a day '
-                          'for $days ${days == 1 ? 'day' : 'days'}',
+                    : '${formatWholeAmount(left, cur)} left until the $payday',
                 style: small,
               ),
             ),
@@ -2082,7 +2090,7 @@ class HomePaydayCard extends StatelessWidget {
         Text(
           text,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: AppType.t13_5,
             fontWeight: FontWeight.w600,
             color: color,
           ),
@@ -2184,7 +2192,7 @@ class HomePaydaySummary extends StatelessWidget {
     final budget = last.budget;
     final left = last.left;
     final big = TextStyle(
-      fontSize: 26,
+      fontSize: AppType.t28,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.6,
       color: c.fg,
@@ -2218,7 +2226,7 @@ class HomePaydaySummary extends StatelessWidget {
             children: [
               Text(
                 'Last cutoff · ${last.cutoff.rangeLabel}',
-                style: TextStyle(fontSize: 13, color: c.muted),
+                style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
               ),
               const SizedBox(height: 2),
               Text.rich(
@@ -2259,7 +2267,7 @@ class HomePaydaySummary extends StatelessWidget {
               ],
               if (detail.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(detail, style: TextStyle(fontSize: 13, color: c.muted)),
+                Text(detail, style: TextStyle(fontSize: AppType.t13_5, color: c.muted)),
               ],
               const SizedBox(height: 12),
               Wrap(
@@ -2336,7 +2344,7 @@ class HomeWeekRecap extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                fontSize: 20,
+                fontSize: AppType.t22,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.4,
                 color: c.fg,
@@ -2346,7 +2354,7 @@ class HomeWeekRecap extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: c.muted),
+              style: TextStyle(fontSize: AppType.t12, color: c.muted),
             ),
           ],
         ),
@@ -2446,7 +2454,7 @@ class HomeWeekRecap extends StatelessWidget {
                         child: Text(
                           kWeekdayNames[i][0],
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 10, color: c.muted),
+                          style: TextStyle(fontSize: AppType.t10, color: c.muted),
                         ),
                       ),
                     ],

@@ -423,3 +423,14 @@ DateTime? _resolveDay(RegExpMatch d, DateTime today, DateTime now) {
   }
   return null;
 }
+
+/// Where [text] says a day or a time ("tomorrow", "at 3 pm", "bukas"), for
+/// lighting those words up while the user is still speaking.
+Iterable<(int, int)> spokenWhenRanges(String text) sync* {
+  for (final m in _dayPattern.allMatches(text)) {
+    yield (m.start, m.end);
+  }
+  for (final m in _timePattern.allMatches(text)) {
+    yield (m.start, m.end);
+  }
+}

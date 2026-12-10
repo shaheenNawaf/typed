@@ -1,7 +1,7 @@
 name: typed
 description: "A local-first workspace for notes, tasks, and money."
 publish_to: 'none'
-version: 0.3.3+12
+version: 0.3.4+13
 
 environment:
   sdk: ^3.9.2
@@ -30,6 +30,8 @@ dependencies:
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^5.0.0
 

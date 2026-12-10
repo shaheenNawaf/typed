@@ -19,7 +19,7 @@ Future<T?> _showSheet<T>(BuildContext context, Widget child) {
     backgroundColor: context.colors.surface,
     constraints: const BoxConstraints(maxWidth: 560),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.panel)),
     ),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
@@ -55,7 +55,7 @@ class _SheetHeader extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontSize: 18,
+            fontSize: AppType.t22,
             fontWeight: FontWeight.w700,
             color: c.fg,
           ),
@@ -63,7 +63,7 @@ class _SheetHeader extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           body,
-          style: TextStyle(fontSize: 14, height: 1.45, color: c.muted),
+          style: TextStyle(fontSize: AppType.t13_5, height: 1.45, color: c.muted),
         ),
       ],
     );
@@ -83,10 +83,10 @@ class _InkButton extends StatelessWidget {
     return FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: c.fg,
-        foregroundColor: c.bg,
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
         minimumSize: const Size(88, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
       ),
       child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
     );
@@ -107,7 +107,7 @@ class _Hint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: c.listBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
       ),
       child: Row(
         children: [
@@ -238,7 +238,7 @@ class _PaydaySheetState extends State<_PaydaySheet> {
                   const SizedBox(width: 14),
                   Text(
                     'On the',
-                    style: TextStyle(fontSize: 14, color: c.muted),
+                    style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
                   ),
                   const SizedBox(width: 4),
                   IconButton(
@@ -252,7 +252,7 @@ class _PaydaySheetState extends State<_PaydaySheet> {
                       _monthlyDay == 31 ? 'last day' : ordinal(_monthlyDay),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: AppType.t15,
                         fontWeight: FontWeight.w600,
                         color: c.fg,
                       ),
@@ -390,7 +390,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
     final c = context.colors;
     final amount = _amount;
     final symbolStyle = TextStyle(
-      fontSize: 26,
+      fontSize: AppType.t28,
       fontWeight: FontWeight.w700,
       color: c.muted,
       fontFamily: 'Roboto',
@@ -415,7 +415,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
               padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
               decoration: BoxDecoration(
                 color: c.listBg,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.panel),
                 border: Border.all(
                   color: _error != null ? c.destructive : c.border,
                 ),
@@ -438,7 +438,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
                         if (_error != null) setState(() => _error = null);
                       },
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: AppType.t28,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.5,
                         color: c.fg,

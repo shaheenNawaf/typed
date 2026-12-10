@@ -9,6 +9,8 @@ import '../theme/app_motion.dart';
 import '../utils/finance_utils.dart';
 import '../utils/date_format.dart';
 import 'budget_sheet.dart';
+import 'land_glow.dart';
+import 'swipe_row.dart';
 import 'count_up_amount.dart';
 import 'home_modules.dart';
 import 'quiet_choice.dart';
@@ -151,6 +153,9 @@ class FinanceDashboardBody extends StatefulWidget {
   final VoidCallback? onAddIncome;
   final void Function(String noteId, String entryId)? onSelectEntry;
 
+  /// Swipe left on a transaction: delete it (the caller offers Undo).
+  final void Function(String noteId, String entryId)? onDeleteEntry;
+
   /// Minor-unit expense buckets, oldest -> newest, length 14 (see SpendSparkline).
   final List<int> dailyTotals;
 
@@ -168,6 +173,7 @@ class FinanceDashboardBody extends StatefulWidget {
     this.onAddExpense,
     this.onAddIncome,
     this.onSelectEntry,
+    this.onDeleteEntry,
     this.dailyTotals = const [],
   });
 
@@ -276,17 +282,25 @@ class _FinanceDashboardBodyState extends State<FinanceDashboardBody> {
   }
 
   Widget _txnRow((MoneyEntry, Note) e) {
-    return _RecentTransactionRow(
-      flat: true,
-      entry: e.$1,
-      isIncome: (e.$1.type ?? e.$2.type) == 'income',
-      currency:
-          e.$1.currency ?? e.$2.currency ?? widget.summary.dominantCurrency,
-      onTap: widget.onSelectEntry != null
-          ? () => widget.onSelectEntry!(e.$2.id, e.$1.id)
-          : widget.onSelectNote == null
+    return _swipeToDelete(
+      context,
+      widget.onDeleteEntry == null
           ? null
-          : () => widget.onSelectNote!(e.$2.id),
+          : () => widget.onDeleteEntry!(e.$2.id, e.$1.id),
+      key: ValueKey('txn-${e.$1.id}'),
+      landedId: e.$1.id,
+      _RecentTransactionRow(
+        flat: true,
+        entry: e.$1,
+        isIncome: (e.$1.type ?? e.$2.type) == 'income',
+        currency:
+            e.$1.currency ?? e.$2.currency ?? widget.summary.dominantCurrency,
+        onTap: widget.onSelectEntry != null
+            ? () => widget.onSelectEntry!(e.$2.id, e.$1.id)
+            : widget.onSelectNote == null
+            ? null
+            : () => widget.onSelectNote!(e.$2.id),
+      ),
     );
   }
 
@@ -424,7 +438,13 @@ class SimpleFinanceView extends StatelessWidget {
   final VoidCallback? onAddIncome;
   final void Function(String)? onSelectNote;
   final void Function(String noteId, String entryId)? onSelectEntry;
+
+  /// Swipe left on a transaction: delete it (the caller offers Undo).
+  final void Function(String noteId, String entryId)? onDeleteEntry;
   final VoidCallback? onOpenAdvanced;
+
+  /// Home's money line (pace, per day, days to payday), shown first.
+  final Widget? paceLine;
 
   /// Which period the summary reflects. The label is derived from it, so the card
   /// never claims a scope it is not showing.
@@ -447,7 +467,9 @@ class SimpleFinanceView extends StatelessWidget {
     this.onAddIncome,
     this.onSelectNote,
     this.onSelectEntry,
+    this.onDeleteEntry,
     this.onOpenAdvanced,
+    this.paceLine,
     this.period = 'month',
     this.onPeriodChanged,
   });
@@ -480,6 +502,7 @@ class SimpleFinanceView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (paceLine != null) ...[paceLine!, const SizedBox(height: 16)],
         if (onPeriodChanged != null) ...[
           QuietChoice(
             value: period,
@@ -572,7 +595,10 @@ class SimpleFinanceView extends StatelessWidget {
                         const SizedBox(width: 10),
                         Text(
                           'All budgets on track.',
-                          style: TextStyle(fontSize: 13, color: c.fg),
+                          style: TextStyle(
+                            fontSize: AppType.t13_5,
+                            color: c.fg,
+                          ),
                         ),
                       ],
                     ),
@@ -645,20 +671,30 @@ class SimpleFinanceView extends StatelessWidget {
                       endIndent: 16,
                       color: c.border.withValues(alpha: 0.8),
                     ),
-                  _RecentTransactionRow(
-                    flat: true,
-                    entry: recent[i].$1,
-                    isIncome:
-                        (recent[i].$1.type ?? recent[i].$2.type) == 'income',
-                    currency:
-                        recent[i].$1.currency ??
-                        recent[i].$2.currency ??
-                        currency,
-                    onTap: onSelectEntry != null
-                        ? () => onSelectEntry!(recent[i].$2.id, recent[i].$1.id)
-                        : onSelectNote == null
+                  _swipeToDelete(
+                    context,
+                    onDeleteEntry == null
                         ? null
-                        : () => onSelectNote!(recent[i].$2.id),
+                        : () =>
+                              onDeleteEntry!(recent[i].$2.id, recent[i].$1.id),
+                    key: ValueKey('txn-${recent[i].$1.id}'),
+                    landedId: recent[i].$1.id,
+                    _RecentTransactionRow(
+                      flat: true,
+                      entry: recent[i].$1,
+                      isIncome:
+                          (recent[i].$1.type ?? recent[i].$2.type) == 'income',
+                      currency:
+                          recent[i].$1.currency ??
+                          recent[i].$2.currency ??
+                          currency,
+                      onTap: onSelectEntry != null
+                          ? () =>
+                                onSelectEntry!(recent[i].$2.id, recent[i].$1.id)
+                          : onSelectNote == null
+                          ? null
+                          : () => onSelectNote!(recent[i].$2.id),
+                    ),
                   ),
                 ],
               ],
@@ -678,7 +714,7 @@ class SimpleFinanceView extends StatelessWidget {
     int? keptPct,
   ) {
     final c = context.colors;
-    final quiet = TextStyle(fontSize: 13, color: c.muted);
+    final quiet = TextStyle(fontSize: AppType.t13_5, color: c.muted);
     final quietAmount = quiet.copyWith(
       color: c.fg,
       fontWeight: FontWeight.w500,
@@ -700,7 +736,7 @@ class SimpleFinanceView extends StatelessWidget {
             currency: currency,
             splitCents: true,
             style: TextStyle(
-              fontSize: 34,
+              fontSize: AppType.t28,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.6,
               height: 1.15,
@@ -763,10 +799,12 @@ class SimpleFinanceView extends StatelessWidget {
                   style: quietAmount.copyWith(
                     color: net < 0 ? c.destructive : c.fg,
                   ),
-                  children: moneySpans(
+                  children: moneySpansSplit(
                     net,
                     currency,
                     quietAmount.copyWith(color: net < 0 ? c.destructive : c.fg),
+                    scale: 0.8,
+                    alpha: 0.7,
                   ),
                 ),
               ),
@@ -832,9 +870,9 @@ class SimpleFinanceView extends StatelessWidget {
   }
 }
 
-/// The two capture keys under the summary. Expense — the common case — is a
-/// solid ink key; Income is its outlined twin. No red/green: the icon and
-/// the word carry the meaning.
+/// The two capture keys under the summary. Expense — the common case — is
+/// the screen's one accent key; Income is its outlined twin. No red/green:
+/// the icon and the word carry the meaning.
 class _AddButton extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -852,14 +890,14 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       side: primary
           ? BorderSide.none
           : BorderSide(color: c.border.withValues(alpha: 0.8)),
     );
-    final fg = primary ? c.bg : c.fg;
+    final fg = primary ? c.onAccent : c.fg;
     return Material(
-      color: primary ? c.fg : c.surface,
+      color: primary ? c.accent : c.surface,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -874,7 +912,7 @@ class _AddButton extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: AppType.t15,
                   fontWeight: FontWeight.w600,
                   color: fg,
                 ),
@@ -886,7 +924,6 @@ class _AddButton extends StatelessWidget {
     );
   }
 }
-
 
 // -- Period Selector ---------------------------------------------------------
 
@@ -1063,7 +1100,7 @@ class _ExpandableSummaryCardsState extends State<_ExpandableSummaryCards> {
               padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
               decoration: BoxDecoration(
                 color: context.colors.surface,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.panel),
                 border: Border.all(
                   color: context.colors.border.withValues(alpha: 0.8),
                 ),
@@ -1324,15 +1361,6 @@ TextStyle _labelStyle(BuildContext context) => TextStyle(
   color: context.colors.muted,
 );
 
-/// Day header for the desktop ledger's day groups: "Today · Sep 28",
-/// "Yesterday · Sep 27", "Wed · Sep 24". [relativeDayLabel] decides the
-/// Today/Yesterday wording; every other day gets its weekday abbreviation.
-String _dayGroupLabel(DateTime d) {
-  final rel = relativeDayLabel(d);
-  if (rel == 'Today' || rel == 'Yesterday') return '$rel · ${dayLabel(d)}';
-  return '${kWeekdayNamesShort[d.weekday - 1]} · ${dayLabel(d)}';
-}
-
 /// "Saved" savings-rate card: net as a percentage of income, dominant
 /// currency only (never sums across currencies). Footnote carries the exact
 /// amounts via currencySpan. Income <= 0 renders the same the em-dash placeholder
@@ -1417,7 +1445,7 @@ class _SummaryCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: context.colors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: context.colors.border.withValues(alpha: 0.8)),
       ),
       child: Column(
@@ -1536,11 +1564,7 @@ class _ReviewRow extends StatelessWidget {
               color: c.fg.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: Icon(
-              _categoryIcon(item.category),
-              size: 15,
-              color: c.muted,
-            ),
+            child: Icon(_categoryIcon(item.category), size: 15, color: c.muted),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1589,14 +1613,22 @@ class _ReviewRow extends StatelessWidget {
       ),
     );
     if (onDismiss == null) return row;
-    return Dismissible(
+    // The app's one swipe: right logs it, left lets it go.
+    return SwipeRow(
       key: ValueKey('review-${item.id}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDismiss!(),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: Icon(Icons.close_rounded, color: c.muted),
+      start: onConfirm == null
+          ? null
+          : SwipeAction(
+              icon: Icons.check_rounded,
+              label: 'Log it',
+              color: c.accent,
+              onCommit: onConfirm!,
+            ),
+      end: SwipeAction(
+        icon: Icons.close_rounded,
+        label: 'Dismiss',
+        color: c.muted,
+        onCommit: onDismiss!,
       ),
       child: row,
     );
@@ -1768,10 +1800,14 @@ List<Widget> _categoryRows(
                               color: context.colors.fg,
                             ),
                           ),
+                          // Glanceable: whole units, no centavos.
                           TextSpan(
-                            text: formatMinor(
-                              e.value,
-                              summary.dominantCurrency,
+                            text: formatNumber(
+                              minorToMajor(
+                                e.value,
+                                summary.dominantCurrency,
+                              ).roundToDouble(),
+                              decimals: 0,
                             ),
                           ),
                         ],
@@ -1838,7 +1874,7 @@ class _BudgetCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: context.colors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: context.colors.border.withValues(alpha: 0.8)),
       ),
       child: Column(
@@ -1982,64 +2018,64 @@ class _BudgetCard extends StatelessWidget {
               if (overBudget)
                 Expanded(
                   child: Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontSize: AppType.t11,
-                      fontFamily: context.colors.monoFontFamily,
-                      fontWeight: FontWeight.w600,
-                      color: context.colors.destructive,
-                    ),
-                    children: [
-                      currencySpan(
-                        currency,
-                        TextStyle(
-                          fontSize: AppType.t11,
-                          fontFamily: context.colors.monoFontFamily,
-                          fontWeight: FontWeight.w600,
-                          color: context.colors.destructive,
-                        ),
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: AppType.t11,
+                        fontFamily: context.colors.monoFontFamily,
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.destructive,
                       ),
-                      TextSpan(text: formatMinor(remaining.abs(), currency)),
-                      const TextSpan(text: ' over budget'),
-                    ],
+                      children: [
+                        currencySpan(
+                          currency,
+                          TextStyle(
+                            fontSize: AppType.t11,
+                            fontFamily: context.colors.monoFontFamily,
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.destructive,
+                          ),
+                        ),
+                        TextSpan(text: formatMinor(remaining.abs(), currency)),
+                        const TextSpan(text: ' over budget'),
+                      ],
+                    ),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
                 )
               else
                 Expanded(
                   child: Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontSize: AppType.t11,
-                      fontFamily: context.colors.monoFontFamily,
-                      fontWeight: FontWeight.w500,
-                      color: pct >= 80
-                          ? context.colors.warning
-                          : context.colors.muted,
-                    ),
-                    children: [
-                      currencySpan(
-                        currency,
-                        TextStyle(
-                          fontSize: AppType.t11,
-                          fontFamily: context.colors.monoFontFamily,
-                          fontWeight: FontWeight.w500,
-                          color: pct >= 80
-                              ? context.colors.warning
-                              : context.colors.muted,
-                        ),
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: AppType.t11,
+                        fontFamily: context.colors.monoFontFamily,
+                        fontWeight: FontWeight.w500,
+                        color: pct >= 80
+                            ? context.colors.warning
+                            : context.colors.muted,
                       ),
-                      TextSpan(text: formatMinor(remaining, currency)),
-                      const TextSpan(text: ' left to spend'),
-                    ],
+                      children: [
+                        currencySpan(
+                          currency,
+                          TextStyle(
+                            fontSize: AppType.t11,
+                            fontFamily: context.colors.monoFontFamily,
+                            fontWeight: FontWeight.w500,
+                            color: pct >= 80
+                                ? context.colors.warning
+                                : context.colors.muted,
+                          ),
+                        ),
+                        TextSpan(text: formatMinor(remaining, currency)),
+                        const TextSpan(text: ' left to spend'),
+                      ],
+                    ),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
                 ),
             ],
           ),
@@ -2071,6 +2107,30 @@ class _BudgetAction extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
     );
   }
+}
+
+/// A money row with the app's one swipe: left deletes (the caller offers
+/// Undo). Without [onDelete] the row is returned as is.
+Widget _swipeToDelete(
+  BuildContext context,
+  VoidCallback? onDelete,
+  Widget row, {
+  Key? key,
+  String? landedId,
+}) {
+  if (landedId != null) row = LandGlow(landedKey: landedId, child: row);
+  if (onDelete == null) return row;
+  final c = context.colors;
+  return SwipeRow(
+    key: key,
+    end: SwipeAction(
+      icon: Icons.delete_outline,
+      label: 'Delete',
+      color: c.destructive,
+      onCommit: onDelete,
+    ),
+    child: row,
+  );
 }
 
 // -- Recent Transaction Row --------------------------------------------------
@@ -2331,11 +2391,11 @@ class _ZeroTransactionsState extends StatelessWidget {
                   icon: const Icon(Icons.arrow_downward, size: 16),
                   label: const Text('Add expense'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: c.fg,
-                    foregroundColor: c.bg,
+                    backgroundColor: c.accent,
+                    foregroundColor: c.onAccent,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.s20,
@@ -2357,7 +2417,7 @@ class _ZeroTransactionsState extends StatelessWidget {
                     backgroundColor: c.surface,
                     side: BorderSide(color: c.border.withValues(alpha: 0.8)),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.s20,
@@ -2394,7 +2454,7 @@ class _NetHeroCard extends StatelessWidget {
     // Ink, like every headline figure; red only once more went out than in.
     final amountColor = summary.net < 0 ? c.destructive : c.fg;
     final heroStyle = TextStyle(
-      fontSize: 34,
+      fontSize: AppType.t28,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.6,
       color: amountColor,
@@ -2405,7 +2465,7 @@ class _NetHeroCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: c.border.withValues(alpha: 0.8)),
       ),
       child: Column(
@@ -2427,10 +2487,12 @@ class _NetHeroCard extends StatelessWidget {
                     // Prototype shows the sign explicitly on the hero ("+₱X");
                     // moneySpans keeps the U+2212 for negatives.
                     if (value.round() > 0) const TextSpan(text: '+'),
-                    ...moneySpans(
+                    ...moneySpansSplit(
                       value.round(),
                       summary.dominantCurrency,
                       heroStyle,
+                      scale: 0.5,
+                      alpha: 0.55,
                     ),
                   ],
                 ),
@@ -2650,7 +2712,7 @@ class _LedgerColumnState extends State<_LedgerColumn> {
     return [
       Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 16, bottom: 8, left: 4),
-        child: Text(_dayGroupLabel(day).toUpperCase(), style: headerStyle),
+        child: Text(dayGroupLabel(day).toUpperCase(), style: headerStyle),
       ),
       // One card per day, rows divided: the same grouped surface the phone
       // and Home use, instead of a stack of separate tiles.
@@ -2808,15 +2870,15 @@ class FinanceWorkspace extends StatelessWidget {
                 children: [
                   const Text('Expense'),
                   const SizedBox(width: 6),
-                  _KbdHint(label: 'E', color: c.bg),
+                  _KbdHint(label: 'E', color: c.onAccent),
                 ],
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: c.fg,
-                foregroundColor: c.bg,
+                backgroundColor: c.accent,
+                foregroundColor: c.onAccent,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
                 minimumSize: const Size(0, 44),
@@ -2846,7 +2908,7 @@ class FinanceWorkspace extends StatelessWidget {
                 backgroundColor: c.surface,
                 side: BorderSide(color: c.border.withValues(alpha: 0.8)),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
                 minimumSize: const Size(0, 44),

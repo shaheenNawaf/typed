@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_metrics.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -18,7 +19,7 @@ class VoiceModelSheet extends StatefulWidget {
       backgroundColor: context.colors.surface,
       constraints: const BoxConstraints(maxWidth: 560),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.panel)),
       ),
       builder: (_) => const VoiceModelSheet(),
     );
@@ -126,7 +127,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
           Text(
             'Smarter voice memos',
             style: TextStyle(
-              fontSize: 18,
+              fontSize: AppType.t22,
               fontWeight: FontWeight.w700,
               color: c.fg,
             ),
@@ -137,7 +138,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
             'what you meant: tasks you didn’t phrase as tasks, afterthoughts, '
             'and real titles. It runs on this phone; nothing you say leaves '
             'it.',
-            style: TextStyle(fontSize: 14, height: 1.45, color: c.muted),
+            style: TextStyle(fontSize: AppType.t13_5, height: 1.45, color: c.muted),
           ),
           const SizedBox(height: 14),
           if (_installed == null)
@@ -155,7 +156,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
             const SizedBox(height: 8),
             Text(
               'Downloading… ${((_progress ?? 0) * 100).round()}%',
-              style: TextStyle(fontSize: 13, color: c.muted),
+              style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
             ),
           ] else if (_installed!) ...[
             Row(
@@ -165,7 +166,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
                 Expanded(
                   child: Text(
                     'On. New memos are shaped on this device.',
-                    style: TextStyle(fontSize: 14, color: c.fg),
+                    style: TextStyle(fontSize: AppType.t13_5, color: c.fg),
                   ),
                 ),
                 TextButton(
@@ -180,7 +181,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
               if (_error != null) ...[
                 Text(
                   _error!,
-                  style: TextStyle(fontSize: 13, color: c.destructive),
+                  style: TextStyle(fontSize: AppType.t13_5, color: c.destructive),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -190,17 +191,17 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
                     child: Text(
                       'A better model is ready: cleaner tasks and titles. '
                       '$_size; the old one is removed after.',
-                      style: TextStyle(fontSize: 13, color: c.muted),
+                      style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
                     ),
                   ),
                   const SizedBox(width: 10),
                   FilledButton(
                     onPressed: _download,
                     style: FilledButton.styleFrom(
-                      backgroundColor: c.fg,
-                      foregroundColor: c.bg,
+                      backgroundColor: c.accent,
+                      foregroundColor: c.onAccent,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
                     ),
                     child: const Text('Update'),
@@ -212,7 +213,7 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
             if (_error != null) ...[
               Text(
                 _error!,
-                style: TextStyle(fontSize: 13, color: c.destructive),
+                style: TextStyle(fontSize: AppType.t13_5, color: c.destructive),
               ),
               const SizedBox(height: 10),
             ],
@@ -221,16 +222,16 @@ class _VoiceModelSheetState extends State<VoiceModelSheet> {
                 Expanded(
                   child: Text(
                     'One-time download, $_size. Best on Wi-Fi.',
-                    style: TextStyle(fontSize: 13, color: c.muted),
+                    style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
                   ),
                 ),
                 FilledButton(
                   onPressed: _download,
                   style: FilledButton.styleFrom(
-                    backgroundColor: c.fg,
-                    foregroundColor: c.bg,
+                    backgroundColor: c.accent,
+                    foregroundColor: c.onAccent,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                   ),
                   child: const Text('Download'),
@@ -252,7 +253,7 @@ Future<void> _showSheet(BuildContext context, Widget child) {
     backgroundColor: context.colors.surface,
     constraints: const BoxConstraints(maxWidth: 560),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.panel)),
     ),
     builder: (_) => child,
   );
@@ -263,7 +264,7 @@ Widget _sheetTitle(BuildContext context, String text) => Padding(
   child: Text(
     text,
     style: TextStyle(
-      fontSize: 18,
+      fontSize: AppType.t22,
       fontWeight: FontWeight.w700,
       color: context.colors.fg,
     ),
@@ -334,7 +335,7 @@ class _VoiceLanguageSheetState extends State<VoiceLanguageSheet> {
         child: Row(
           children: [
             Expanded(
-              child: Text(label, style: TextStyle(fontSize: 15, color: c.fg)),
+              child: Text(label, style: TextStyle(fontSize: AppType.t15, color: c.fg)),
             ),
             if (_current == id) Icon(Icons.check_rounded, size: 18, color: c.fg),
           ],
@@ -416,7 +417,7 @@ class _VoiceLogSheetState extends State<VoiceLogSheet> {
                       'phone only.'
                 : '$n ${n == 1 ? 'memo' : 'memos'}: what was heard and what '
                       'you saved. On this phone only, until you share it.',
-            style: TextStyle(fontSize: 14, height: 1.45, color: c.muted),
+            style: TextStyle(fontSize: AppType.t13_5, height: 1.45, color: c.muted),
           ),
           const SizedBox(height: 16),
           Row(
@@ -424,10 +425,10 @@ class _VoiceLogSheetState extends State<VoiceLogSheet> {
               FilledButton(
                 onPressed: n == 0 ? null : _share,
                 style: FilledButton.styleFrom(
-                  backgroundColor: c.fg,
-                  foregroundColor: c.bg,
+                  backgroundColor: c.accent,
+                  foregroundColor: c.onAccent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                   ),
                 ),
                 child: const Text('Share file'),
