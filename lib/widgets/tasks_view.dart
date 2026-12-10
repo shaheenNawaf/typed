@@ -4,6 +4,7 @@ import '../models/note.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../utils/markdown_display.dart';
+import 'swipe_row.dart';
 import 'task_row.dart';
 
 /// The Tasks tab: every open task in one place, grouped by list. Each list
@@ -17,6 +18,12 @@ class TasksView extends StatefulWidget {
   final void Function(Note note, String text) onAddTask;
   final VoidCallback onNewList;
 
+  /// Swipe right on an open task: done, with Undo. Falls back to [onToggle].
+  final void Function(Note note, int lineIndex, String raw)? onSwipeDone;
+
+  /// Swipe left on an open task: move it to tomorrow, with Undo.
+  final void Function(Note note, int lineIndex, String raw)? onTomorrow;
+
   /// Desktop, nothing open: the view owns the main canvas, so it sits on the
   /// page background with Home's roomier top margin.
   final bool fullCanvas;
@@ -28,6 +35,8 @@ class TasksView extends StatefulWidget {
     required this.onOpenList,
     required this.onAddTask,
     required this.onNewList,
+    this.onSwipeDone,
+    this.onTomorrow,
     this.fullCanvas = false,
   });
 
@@ -195,7 +204,7 @@ class _TasksViewState extends State<TasksView> {
     return Container(
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: c.border.withValues(alpha: 0.8)),
       ),
       child: child,
@@ -225,7 +234,7 @@ class _TasksViewState extends State<TasksView> {
               excludeSemantics: true,
               child: InkWell(
                 onTap: () => widget.onOpenList(note),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
                   child: Row(
@@ -236,7 +245,7 @@ class _TasksViewState extends State<TasksView> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: AppType.t15 + 1,
+                            fontSize: AppType.t15,
                             fontWeight: FontWeight.w600,
                             color: c.fg,
                           ),
@@ -253,12 +262,31 @@ class _TasksViewState extends State<TasksView> {
               ),
             ),
             for (final item in shown)
-              TaskRow(
+              SwipeRow(
                 key: ValueKey('${note.id}:${item.lineIndex}'),
-                done: false,
-                text: stripInlineMarkdown(item.text),
-                onToggle: () => widget.onToggle(note, item.lineIndex, true),
-                onTap: () => widget.onOpenList(note),
+                start: SwipeAction(
+                  icon: Icons.check_rounded,
+                  label: 'Done',
+                  color: c.accent,
+                  onCommit: () => widget.onSwipeDone != null
+                      ? widget.onSwipeDone!(note, item.lineIndex, item.text)
+                      : widget.onToggle(note, item.lineIndex, true),
+                ),
+                end: widget.onTomorrow == null
+                    ? null
+                    : SwipeAction(
+                        icon: Icons.east_rounded,
+                        label: 'Tomorrow',
+                        color: c.warning,
+                        onCommit: () =>
+                            widget.onTomorrow!(note, item.lineIndex, item.text),
+                      ),
+                child: TaskRow(
+                  done: false,
+                  text: stripInlineMarkdown(item.text),
+                  onToggle: () => widget.onToggle(note, item.lineIndex, true),
+                  onTap: () => widget.onOpenList(note),
+                ),
               ),
             if (hidden > 0)
               _quietButton(
@@ -275,6 +303,10 @@ class _TasksViewState extends State<TasksView> {
             if (done.isNotEmpty) ...[
               TaskCompletedToggle(
                 count: done.length,
+                names: [
+                  for (final item in done.reversed)
+                    stripInlineMarkdown(item.text),
+                ],
                 expanded: showDone,
                 onToggle: () => setState(() {
                   if (!_showDone.remove(note.id)) _showDone.add(note.id);
@@ -303,7 +335,7 @@ class _TasksViewState extends State<TasksView> {
     final title = note.title.isEmpty ? 'Untitled' : note.title;
     return InkWell(
       onTap: () => widget.onOpenList(note),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
         child: Row(

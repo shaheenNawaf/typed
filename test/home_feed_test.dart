@@ -7,6 +7,9 @@ import 'package:typed/models/note.dart';
 import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
+import 'package:typed/utils/date_format.dart';
+import 'package:typed/widgets/home_day.dart';
+import 'package:typed/widgets/home_modules.dart';
 import 'package:typed/widgets/mobile_nav.dart';
 import 'package:typed/widgets/sidebar.dart';
 import 'package:typed/widgets/editor.dart';
@@ -113,19 +116,27 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('mobile home: one thing per block, nothing extra',
+  /// + → Task: the capture box in a sheet.
+  Future<void> openQuickAdd(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Create'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Task'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  testWidgets('mobile home: the locked order, nothing extra',
       (tester) async {
     await seedHome();
     await pumpHome(tester, surface: const Size(390, 844));
 
-    expect(find.textContaining('Good '), findsOneWidget);
-    expect(find.text('What’s on your mind?'), findsOneWidget);
-    // Nothing dated: a quiet Today that offers the undated task.
-    expect(find.text('TODAY'), findsOneWidget);
-    expect(find.text('Nothing due today.'), findsOneWidget);
+    expect(find.text(weekdayName(HomeScreen.clock().weekday)), findsOneWidget);
+    // Capture lives behind +, not on the page.
+    expect(find.text('What’s on your mind?'), findsNothing);
+    // Nothing dated: undated tasks wait under Anytime.
+    expect(find.text('ANYTIME'), findsOneWidget);
     expect(find.text('buy milk'), findsOneWidget);
-    expect(find.text('Do today'), findsOneWidget);
-    expect(find.text('write spec'), findsNothing);
     // Recent pages: notes and lists, never the money ledger.
     expect(find.text('RECENT'), findsOneWidget);
     expect(find.text('Welcome to Typed'), findsOneWidget);
@@ -133,19 +144,17 @@ void main() {
     expect(find.text('Travel budget'), findsNothing);
     // The swipe tip stays off Home.
     expect(find.text('Swipe up for more'), findsNothing);
-    // Money: spent since payday (no budget set).
-    expect(find.text('UNTIL PAYDAY'), findsOneWidget);
-    expect(find.textContaining('₱180 spent since'), findsOneWidget);
-    expect(find.text('Set a budget'), findsOneWidget);
-    // The old busy sections stay gone.
+    // The money line: spent since payday (no budget set).
+    expect(find.textContaining('₱180 spent'), findsOneWidget);
+    expect(find.text('Set budget'), findsOneWidget);
     for (final gone in [
       'PINNED',
       'JUMP BACK IN',
-      'UP NEXT',
       'WRITING',
       'QUICK ACTIONS',
       'NEXT UP',
       'THIS MONTH',
+      'UNTIL PAYDAY',
     ]) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
@@ -160,8 +169,8 @@ void main() {
 
     expect(find.byType(Sidebar), findsOneWidget);
     expect(find.byType(MobileNav), findsNothing);
-    expect(find.text('TODAY'), findsOneWidget);
-    expect(find.textContaining('₱180 spent since'), findsOneWidget);
+    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.textContaining('₱180 spent'), findsOneWidget);
     // "New page" lives in the sidebar; Home adds no second create control.
     expect(
       find.descendant(
@@ -171,14 +180,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New page'), findsOneWidget);
-    // One column: today and recent share a left edge.
-    final nextUpX = tester.getTopLeft(find.text('TODAY')).dx;
-    final continueX =
-        tester.getTopLeft(find.text('RECENT')).dx;
-    expect((nextUpX - continueX).abs(), lessThan(1));
+    // One column: the day's title and Recent share a left edge.
+    final titleX = tester.getTopLeft(find.byType(HomeDayTitle)).dx;
+    final recentX = tester.getTopLeft(find.byType(HomeRecent)).dx;
+    expect((titleX - recentX).abs(), lessThan(1));
   });
 
-  testWidgets('today: Done ticks it in place, Tomorrow moves its date',
+  testWidgets('today: a tick stays a beat, a left swipe moves it to tomorrow',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
@@ -199,23 +207,23 @@ void main() {
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
 
-    // The first is the focus; the others are listed under it, no dates.
     expect(find.text('first thing'), findsOneWidget);
     expect(find.text('second thing'), findsOneWidget);
     expect(find.textContaining(' — '), findsNothing);
-    expect(find.text('3 for today.'), findsOneWidget);
 
-    await tester.tap(find.text('Tomorrow'));
+    await tester.drag(find.text('first thing'), const Offset(-300, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
     expect(find.text('first thing'), findsNothing);
     expect(find.textContaining('Moved to tomorrow'), findsOneWidget);
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.bySemanticsLabel('Complete second thing'));
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 1200));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('third thing'), findsOneWidget);
+    expect(find.text('1 done · second thing'), findsOneWidget);
     // Snackbars queue (a pending Undo is never dropped): "Done" follows
     // once "Moved to tomorrow" has had its turn.
     await tester.pump(const Duration(seconds: 6));
@@ -246,18 +254,19 @@ void main() {
       ),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    // Overdue comes first, marked as such.
+    // Overdue says so in its meta line, in the warning colour.
     expect(find.text('Pay Meralco'), findsOneWidget);
-    expect(find.text('Due yesterday'), findsOneWidget);
-    expect(find.text('1 for today, 1 from yesterday.'), findsOneWidget);
+    expect(find.text('Due yesterday · Errands'), findsOneWidget);
 
-    await tester.tap(find.text('Tomorrow'));
+    await tester.drag(find.text('Pay Meralco'), const Offset(-300, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    // Let the snackbar finish arriving above the dock.
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Undo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('Due yesterday'), findsOneWidget);
+    expect(find.text('Due yesterday · Errands'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 2));
     final saved = await tester.runAsync(() => NoteStorage().loadResult());
@@ -265,7 +274,7 @@ void main() {
     expect(todo.content, contains('- [ ] Pay Meralco — ${todayLabel(-1)}'));
   });
 
-  testWidgets('today: a quiet day can take on an undated task',
+  testWidgets('today: on a quiet day, undated tasks wait under Anytime',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
@@ -282,19 +291,52 @@ void main() {
       ),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('1 task in your lists has no date.'), findsOneWidget);
-
-    await tester.tap(find.text('Do today'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    // Now it's today's task: the focus card, with Done.
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('ANYTIME'), findsOneWidget);
     expect(find.text('Buy eggs'), findsOneWidget);
+    // Its list's name is its meta line (Recent lists the list too).
+    expect(find.text('Errands'), findsWidgets);
 
+    await tester.tap(find.bySemanticsLabel('Complete Buy eggs'));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     final saved = await tester.runAsync(() => NoteStorage().loadResult());
     final todo = saved!.items.singleWhere((n) => n.id == 'todo1');
-    expect(todo.content, '- [ ] Buy eggs — ${todayLabel()}\n');
+    expect(todo.content, '- [x] Buy eggs\n');
+  });
+
+  testWidgets('money typed in the capture box offers to log itself',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarded_v1': true,
+      'onboarding_flow_complete_v1': true,
+      'shell_state_v1': '{"filter":"home","tab":"home"}',
+    });
+    await NoteStorage().save([
+      Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
+    ]);
+    await pumpHome(tester, surface: const Size(390, 844));
+
+    await openQuickAdd(tester);
+    await tester.enterText(find.byType(TextField).first, 'grab 180');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Log ₱180 · Transport'), findsOneWidget);
+
+    await tester.tap(find.text('Log ₱180 · Transport'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Log ₱180 · Transport'), findsNothing);
+    final saved = (await NoteStorage().loadResult()).items;
+    final entries = saved.expand((n) => n.amounts).toList();
+    expect(entries.length, 1);
+    expect(entries.single.amount, 18000);
+    expect(entries.single.category, 'Transport');
+    // Plain words never offer to log anything.
+    await tester.pump(const Duration(milliseconds: 500));
+    await openQuickAdd(tester);
+    await tester.enterText(find.byType(TextField).first, 'call mom');
+    await tester.pump();
+    expect(find.textContaining('Log ₱'), findsNothing);
   });
 
   testWidgets('today says so when nothing is waiting', (tester) async {
@@ -307,8 +349,9 @@ void main() {
       Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('Nothing waiting on you.'), findsOneWidget);
-    expect(find.text('Done'), findsNothing);
+    // Nothing anywhere: one quiet line pointing at +.
+    expect(find.text('Nothing planned. Tap + to add a task.'), findsOneWidget);
+    expect(find.text('UP NEXT'), findsNothing);
   });
 
   testWidgets('capture saves a note, or files a task into Inbox',
@@ -316,6 +359,7 @@ void main() {
     await seedHome();
     await pumpHome(tester, surface: const Size(390, 844));
 
+    await openQuickAdd(tester);
     final field = find.widgetWithText(TextField, 'What’s on your mind?');
     await tester.enterText(field, 'Call the landlord');
     // The task / save keys scale in once there is text.
@@ -323,11 +367,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Add as task'));
     await tester.pump(const Duration(milliseconds: 600));
-    // Inbox is now the freshest list, so its task is offered first.
     expect(find.text('Call the landlord'), findsOneWidget);
     expect(find.textContaining('Added to Inbox'), findsOneWidget);
 
-    await tester.enterText(field, 'Gift idea: a good fountain pen');
+    await openQuickAdd(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'What’s on your mind?'),
+      'Gift idea: a good fountain pen',
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Save note'));
@@ -422,7 +469,7 @@ void main() {
 
     // ₱180 in the dominant currency; USD is never summed in (the old
     // code produced '₱189.99').
-    expect(find.textContaining('₱180 spent since'), findsOneWidget);
+    expect(find.textContaining('₱180 spent'), findsOneWidget);
     expect(find.textContaining('190'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -437,15 +484,16 @@ void main() {
     });
     await NoteStorage().save(await fixtureNotes());
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('UNTIL PAYDAY'), findsOneWidget);
-    expect(find.textContaining('₱9,820 left until the'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^About ₱[\d,]+ a day for \d+ days?$')),
-        findsOneWidget);
-    expect(find.text('On pace'), findsOneWidget);
+    // The daily amount leads; the total is the small line.
+    expect(find.text(' a day'), findsOneWidget);
+    expect(find.textContaining('₱9,820 left'), findsOneWidget);
+    // On pace is the quiet default: no badge.
+    expect(find.text('On pace'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('no money and no budget: no payday card', (tester) async {
+  testWidgets('no money and no budget: the payday card asks for a first entry',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
       'onboarding_flow_complete_v1': true,
@@ -455,7 +503,8 @@ void main() {
       Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('UNTIL PAYDAY'), findsNothing);
+    expect(find.text('Log an expense'), findsOneWidget);
+    expect(find.textContaining('spent since'), findsNothing);
   });
 
   testWidgets('on payday, the last cutoff is summed up until Later',
@@ -494,12 +543,12 @@ void main() {
     // The summary stands in for the countdown on payday.
     expect(find.text('UNTIL PAYDAY'), findsNothing);
 
+    await tester.ensureVisible(find.text('Later'));
     await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('PAYDAY'), findsNothing);
-    expect(find.text('UNTIL PAYDAY'), findsOneWidget);
-    expect(find.textContaining('₱10,000 left until the 30th'), findsOneWidget);
+    expect(find.textContaining('₱10,000 left'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('payday_card_seen_v1'), isNotNull);
   });
@@ -522,12 +571,11 @@ void main() {
       ),
     ]);
     await pumpHome(tester, surface: const Size(320, 640));
-    expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Tomorrow'), findsOneWidget);
+    expect(find.textContaining('A long task'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('zero notes: mobile home shows empty CTA and opens the picker',
+  testWidgets('zero notes: Home shows empty sections and opens the picker',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
@@ -537,17 +585,25 @@ void main() {
     await NoteStorage().save([]);
     await pumpHome(tester, surface: const Size(390, 844));
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
-    expect(find.text('Create your first note'), findsOneWidget);
+    // Each Home section says what it will hold, with one way to fill it.
+    expect(find.text('No notes yet'), findsOneWidget);
+    expect(find.text('Log an expense'), findsOneWidget);
+    expect(find.text('Nothing planned. Tap + to add a task.'), findsOneWidget);
 
-    await tester.tap(find.text('Create your first note'));
+    // At full scroll the last action clears the floating dock.
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -2000),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Write a note'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Blank note'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('one note: empty CTA is hidden', (tester) async {
+  testWidgets('one note: the notes empty state gives way to Recent', (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
       'onboarding_flow_complete_v1': true,
@@ -565,6 +621,6 @@ void main() {
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
 
-    expect(find.text('Nothing here yet'), findsNothing);
+    expect(find.text('No notes yet'), findsNothing);
   });
 }

@@ -203,6 +203,40 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
+  testWidgets('ledger rows: no pencil or ×; swipe left deletes, Undo restores',
+      (tester) async {
+    await seed([finNote([mkEntry(1), mkEntry(2)])], tab: 'notes');
+    await pumpHome(tester, surface: const Size(390, 844));
+    await openNote(tester, 'Card');
+
+    expect(find.byTooltip('Edit entry'), findsNothing);
+    expect(find.byTooltip('Delete entry'), findsNothing);
+    expect(find.text('Item 1'), findsOneWidget);
+
+    await tester.drag(find.text('Item 1'), const Offset(-260, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Item 1'), findsNothing);
+    expect(find.text('Entry deleted'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Item 1'), findsOneWidget);
+    expectNoFlexOverflow(drainExceptions(tester));
+  });
+
+  testWidgets('ledger day header reads weekday · date', (tester) async {
+    await seed([finNote([mkEntry(1)])], tab: 'notes');
+    await pumpHome(tester, surface: const Size(390, 844));
+    await openNote(tester, 'Card');
+
+    // Jan 1 2026 is a Thursday, well outside the relative-day window.
+    expect(find.text('THU · JAN 1'), findsOneWidget);
+    expect(find.text('1/1'), findsNothing);
+  });
+
   testWidgets('short viewport: totals, entries and footer all reachable', (tester) async {
     await seed(
       [finNote(List.generate(20, (i) => mkEntry(i)))],

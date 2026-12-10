@@ -171,7 +171,7 @@ void main() {
     await pumpList(tester, [note]);
 
     expect(
-      find.textContaining('Net \u2212₱100.00 · \u2212\$50.00 · 2 entries'),
+      find.textContaining('Net \u2212₱100 · \u2212\$50 · 2 entries'),
       findsOneWidget,
     );
   });

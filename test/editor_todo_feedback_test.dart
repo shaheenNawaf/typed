@@ -154,7 +154,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('done tasks fold under Completed', (tester) async {
+  testWidgets('done tasks fold into the done line', (tester) async {
     await seed(
       [todoNote(content: '- [ ] Open one\n- [x] Done one\n- [x] Done two\n')],
       tab: 'notes',
@@ -164,9 +164,10 @@ void main() {
 
     expect(find.text('Open one'), findsOneWidget);
     expect(find.text('Done one'), findsNothing);
-    expect(find.text('Completed · 2'), findsOneWidget);
+    // The done line names what was finished, newest first.
+    expect(find.text('2 done · Done two, Done one'), findsOneWidget);
 
-    await tester.tap(find.text('Show'));
+    await tester.tap(find.text('2 done · Done two, Done one'));
     await tester.pump();
     expect(find.text('Done one'), findsOneWidget);
     expect(find.text('Done two'), findsOneWidget);

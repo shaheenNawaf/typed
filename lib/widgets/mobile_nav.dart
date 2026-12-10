@@ -28,6 +28,9 @@ class MobileNav extends StatefulWidget {
   final ValueChanged<String> onTabChanged;
   final VoidCallback onCreate;
 
+  /// Holding Create: straight to speaking (the + menu's first choice).
+  final VoidCallback? onCreateHold;
+
   /// Minimized while the page scrolls down; see [onExpand].
   final bool collapsed;
 
@@ -42,10 +45,22 @@ class MobileNav extends StatefulWidget {
     required this.currentTab,
     required this.onTabChanged,
     required this.onCreate,
+    this.onCreateHold,
     this.collapsed = false,
     this.onExpand,
     this.onOpenNavigation,
   });
+
+  /// On the + key, so the + menu can draw its × exactly over it.
+  static final GlobalKey createKeyAnchor = GlobalKey(debugLabel: 'create');
+
+  /// Where the + key is on screen, if the dock is showing.
+  static Rect? createKeyRect() {
+    final box =
+        createKeyAnchor.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
 
   /// Total vertical space the dock occupies above the safe-area inset, so
   /// pages scrolling underneath can pad their ends.
@@ -216,7 +231,12 @@ class _MobileNavState extends State<MobileNav>
               children: [
                 _capsule(context),
                 const SizedBox(width: _gap),
-                _CreateKey(size: _keySize, onCreate: widget.onCreate),
+                _CreateKey(
+                  key: MobileNav.createKeyAnchor,
+                  size: _keySize,
+                  onCreate: widget.onCreate,
+                  onHold: widget.onCreateHold,
+                ),
               ],
             );
           },
@@ -471,45 +491,172 @@ class _Glass extends StatelessWidget {
 }
 
 /// The dock's one solid-accent control, set apart from the tabs.
-class _CreateKey extends StatelessWidget {
+/// The accent + key. Tap: [onCreate]. Hold: a ring fills around it for
+/// 0.38 s (after a short grace so quick taps never flash it), then [onHold]
+/// (docs/VISUAL-IDENTITY.md, "The + button").
+class _CreateKey extends StatefulWidget {
   final double size;
   final VoidCallback onCreate;
+  final VoidCallback? onHold;
 
-  const _CreateKey({required this.size, required this.onCreate});
+  const _CreateKey({
+    super.key,
+    required this.size,
+    required this.onCreate,
+    this.onHold,
+  });
+
+  @override
+  State<_CreateKey> createState() => _CreateKeyState();
+}
+
+class _CreateKeyState extends State<_CreateKey>
+    with SingleTickerProviderStateMixin {
+  static const _grace = 120;
+  static const _fill = 380;
+
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _grace + _fill),
+  )..addStatusListener(_onHoldStatus);
+
+  bool _down = false;
+  bool _held = false;
+  Offset? _origin;
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  void _onHoldStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_down) return;
+    _held = true;
+    HapticFeedback.mediumImpact();
+    setState(() => _down = false);
+    _hold.value = 0;
+    widget.onHold?.call();
+  }
+
+  void _press(bool down) {
+    if (down) {
+      _held = false;
+      if (widget.onHold != null) _hold.forward(from: 0);
+    } else if (!_held) {
+      _hold.stop();
+      _hold.value = 0;
+    }
+    if (_down != down) setState(() => _down = down);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final size = widget.size;
     return Tooltip(
-      message: 'New note',
+      message: 'Create',
+      // A touch long-press belongs to the hold ring, not the tooltip (whose
+      // own long-press would win the gesture and cancel the hold).
+      triggerMode: widget.onHold == null ? null : TooltipTriggerMode.manual,
       child: Semantics(
         button: true,
         label: 'Create',
         excludeSemantics: true,
-        child: _Pressable(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onCreate();
+        onLongPressHint: widget.onHold == null ? null : 'Speak',
+        onLongPress: widget.onHold,
+        onTap: widget.onCreate,
+        // Raw pointer events drive the press and the hold, so no other
+        // gesture in the arena can cancel the ring mid-fill.
+        child: Listener(
+          onPointerDown: (e) {
+            _origin = e.position;
+            _press(true);
           },
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: c.accent,
-              shape: BoxShape.circle,
-              // Same rule as the glass capsule: a soft shadow in light mode,
-              // none in dark (a black halo on a near-black page is a smudge).
-              boxShadow: Theme.of(context).brightness == Brightness.dark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.10),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
+          onPointerMove: (e) {
+            final o = _origin;
+            if (o != null && (e.position - o).distance > 18) {
+              _origin = null;
+              _press(false);
+            }
+          },
+          onPointerUp: (_) => _press(false),
+          onPointerCancel: (_) => _press(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              // A finished hold already opened the voice sheet.
+              if (_held) return;
+              HapticFeedback.lightImpact();
+              widget.onCreate();
+            },
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  AnimatedScale(
+                    scale: _down ? 0.92 : 1,
+                    duration: reduce
+                        ? Duration.zero
+                        : _down
+                        ? const Duration(milliseconds: 90)
+                        : AppMotion.settle(AppMotion.fastSpatial),
+                    curve: _down
+                        ? Curves.easeOut
+                        : AppMotion.curve(AppMotion.fastSpatial),
+                    child: Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        // Same rule as the glass capsule: a soft shadow in
+                        // light mode, none in dark (a black halo on a
+                        // near-black page is a smudge).
+                        boxShadow:
+                            Theme.of(context).brightness == Brightness.dark
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.10),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
                       ),
-                    ],
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 30,
+                        color: c.onAccent,
+                      ),
+                    ),
+                  ),
+                  // The hold ring, just outside the key.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedBuilder(
+                        animation: _hold,
+                        builder: (context, _) {
+                          final ms = _hold.value * (_grace + _fill);
+                          final t = ((ms - _grace) / _fill).clamp(0.0, 1.0);
+                          if (t == 0) return const SizedBox.shrink();
+                          return CustomPaint(
+                            painter: _HoldRingPainter(
+                              progress: t,
+                              color: c.accent,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Icon(Icons.add_rounded, size: 30, color: c.onAccent),
           ),
         ),
       ),
@@ -517,8 +664,29 @@ class _CreateKey extends StatelessWidget {
   }
 }
 
-/// Tap target that dims slightly while pressed — feedback without any
-/// size change.
+class _HoldRingPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _HoldRingPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).inflate(5);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    canvas.drawArc(rect, -1.5708, 6.28318 * progress, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_HoldRingPainter old) =>
+      old.progress != progress || old.color != color;
+}
+
+/// Tap target that squeezes while pressed.
 class _Pressable extends StatefulWidget {
   final VoidCallback onTap;
   final Widget child;
@@ -529,6 +697,8 @@ class _Pressable extends StatefulWidget {
   State<_Pressable> createState() => _PressableState();
 }
 
+/// Presses squeeze a little and spring back (fast spatial), per the
+/// identity's motion rules.
 class _PressableState extends State<_Pressable> {
   bool _down = false;
 
@@ -538,15 +708,21 @@ class _PressableState extends State<_Pressable> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
       onTapUp: (_) => _set(false),
       onTapCancel: () => _set(false),
       onTap: widget.onTap,
-      child: AnimatedOpacity(
-        opacity: _down ? 0.6 : 1,
-        duration: AppMotion.duration(context, AppMotion.fast),
+      child: AnimatedScale(
+        scale: _down ? 0.92 : 1,
+        duration: reduce
+            ? Duration.zero
+            : _down
+            ? const Duration(milliseconds: 90)
+            : AppMotion.settle(AppMotion.fastSpatial),
+        curve: _down ? Curves.easeOut : AppMotion.curve(AppMotion.fastSpatial),
         child: widget.child,
       ),
     );

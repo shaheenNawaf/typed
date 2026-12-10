@@ -13,8 +13,10 @@ import '../utils/finance_utils.dart';
 import '../utils/markdown_display.dart';
 import '../utils/note_kind.dart';
 import 'finance_dashboard.dart';
+import '../home/review_queue.dart';
 import 'home_modules.dart';
 import 'long_press_menu.dart';
+import 'swipe_row.dart';
 
 class NoteList extends StatefulWidget {
   final List<Note> notes;
@@ -39,6 +41,9 @@ class NoteList extends StatefulWidget {
   final String? financePeriod;
   final ValueChanged<String>? onFinancePeriodChanged;
   final String? financeSimplePeriod;
+
+  /// Home's money line, shown at the top of the simple Finance view.
+  final Widget? financePaceLine;
   final ValueChanged<String>? onFinanceSimplePeriodChanged;
   final String? financeCurrency;
   final List<String> financeCurrencyOptions;
@@ -68,6 +73,15 @@ class NoteList extends StatefulWidget {
   /// Tap a transaction row -> edit that entry (noteId, entryId).
   final void Function(String noteId, String entryId)? onSelectEntry;
 
+  /// Swipe left on a money row: delete it (the caller offers Undo).
+  final void Function(String noteId, String entryId)? onDeleteEntry;
+
+  /// Captured payments waiting on the simple Finance view.
+  final List<ReviewItem> financeReview;
+  final ValueChanged<ReviewItem>? onConfirmReview;
+  final ValueChanged<ReviewItem>? onDismissReview;
+  final VoidCallback? onConfirmAllReview;
+
   /// Minor-unit expense buckets, oldest -> newest, length 14 (sparkline).
   final List<int> financeDailyTotals;
 
@@ -95,6 +109,7 @@ class NoteList extends StatefulWidget {
     this.financePeriod,
     this.onFinancePeriodChanged,
     this.financeSimplePeriod,
+    this.financePaceLine,
     this.onFinanceSimplePeriodChanged,
     this.financeCurrency,
     this.financeCurrencyOptions = const ['all'],
@@ -111,7 +126,12 @@ class NoteList extends StatefulWidget {
     this.onChecklistToggle,
     this.showFinanceDashboard = true,
     this.onSelectEntry,
+    this.onDeleteEntry,
     this.financeDailyTotals = const [],
+    this.financeReview = const [],
+    this.onConfirmReview,
+    this.onDismissReview,
+    this.onConfirmAllReview,
   });
 
   @override
@@ -414,6 +434,11 @@ class _NoteListState extends State<NoteList> {
       if (_financeSimpleMode) {
         body = SimpleFinanceView(
           summary: widget.financeSummary!,
+          paceLine: widget.financePaceLine,
+          review: widget.financeReview,
+          onConfirmReview: widget.onConfirmReview,
+          onDismissReview: widget.onDismissReview,
+          onConfirmAllReview: widget.onConfirmAllReview,
           budgets: widget.budgets ?? const [],
           budgetActuals: widget.budgetActuals,
           period: widget.financeSimplePeriod ?? 'month',
@@ -422,6 +447,7 @@ class _NoteListState extends State<NoteList> {
           onAddIncome: widget.onQuickAddIncome,
           onSelectNote: widget.onSelectNote,
           onSelectEntry: widget.onSelectEntry,
+          onDeleteEntry: widget.onDeleteEntry,
           onOpenAdvanced: widget.onFinanceModeChanged == null
               ? null
               : () => widget.onFinanceModeChanged!('advanced'),
@@ -440,6 +466,7 @@ class _NoteListState extends State<NoteList> {
           onAddIncome: widget.onQuickAddIncome,
           currencyScope: widget.financeCurrency ?? 'all',
           onSelectEntry: widget.onSelectEntry,
+          onDeleteEntry: widget.onDeleteEntry,
           dailyTotals: widget.financeDailyTotals,
         );
       }
@@ -817,41 +844,13 @@ class _NoteCard extends StatefulWidget {
 }
 
 class _NoteCardState extends State<_NoteCard> {
-  double _dragOffset = 0;
-  bool _isSnapping = false;
   bool _hovered = false;
   bool _pressed = false;
-
-  static const double _kActionZoneWidth = 80.0;
-  static const double _kActionThreshold = 48.0;
-
-  void _onDragStart(DragStartDetails details) {
-    setState(() => _isSnapping = false);
-  }
-
-  void _onDragUpdate(DragUpdateDetails details) {
-    final double newOffset = _dragOffset + details.primaryDelta!;
-    setState(() {
-      _dragOffset = newOffset.clamp(-_kActionZoneWidth, _kActionZoneWidth);
-    });
-  }
-
-  void _onDragEnd(DragEndDetails details) {
-    if (_dragOffset >= _kActionThreshold) {
-      widget.onPrimaryAction();
-    } else if (_dragOffset <= -_kActionThreshold) {
-      widget.onSecondaryAction?.call();
-    }
-    _dragOffset = 0;
-    setState(() => _isSnapping = true);
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (mounted) setState(() => _isSnapping = false);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 1024;
+    final c = context.colors;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -861,73 +860,38 @@ class _NoteCardState extends State<_NoteCard> {
         onPointerCancel: (_) => setState(() => _pressed = false),
         child: Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Stack(
-            children: [
-              if (_dragOffset < 0)
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: _kActionZoneWidth,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: context.colors.destructive,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.delete_outline,
-                        color: context.colors.onDestructive,
-                        size: 26,
-                      ),
-                    ),
+          // The app's one swipe feel (widgets/swipe_row.dart); notes keep
+          // their own meanings: right archives, left deletes.
+          child: SwipeRow(
+            start: isDesktop
+                ? null
+                : SwipeAction(
+                    icon: Icons.archive_outlined,
+                    label: 'Archive',
+                    // Neutral: green would imply a money meaning.
+                    color: c.muted,
+                    onCommit: widget.onPrimaryAction,
                   ),
-                ),
-              if (_dragOffset > 0)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: _kActionZoneWidth,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      // Neutral reveal — income green implied a money meaning
-                      // for what is an archive action.
-                      color: context.colors.muted,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.archive_outlined,
-                        color: AppColors.readableOn(context.colors.muted),
-                        size: 26,
-                      ),
-                    ),
+            end: isDesktop || widget.onSecondaryAction == null
+                ? null
+                : SwipeAction(
+                    icon: Icons.delete_outline,
+                    label: 'Delete',
+                    color: c.destructive,
+                    onCommit: widget.onSecondaryAction!,
                   ),
-                ),
-              AnimatedContainer(
-                duration: _isSnapping
-                    ? AppMotion.duration(context, AppMotion.base)
-                    : Duration.zero,
-                curve: AppMotion.decelerate,
-                transform: Matrix4.translationValues(_dragOffset, 0, 0),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: isDesktop ? null : _onDragStart,
-                  onHorizontalDragUpdate: isDesktop ? null : _onDragUpdate,
-                  onHorizontalDragEnd: isDesktop ? null : _onDragEnd,
-                  onLongPressStart: (details) {
-                    if (widget.longPressActions.isEmpty) return;
-                    LongPressMenu.show(
-                      context,
-                      actions: widget.longPressActions,
-                      tapPosition: details.globalPosition,
-                    );
-                  },
-                  child: _buildCard(),
-                ),
-              ),
-            ],
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: (details) {
+                if (widget.longPressActions.isEmpty) return;
+                LongPressMenu.show(
+                  context,
+                  actions: widget.longPressActions,
+                  tapPosition: details.globalPosition,
+                );
+              },
+              child: _buildCard(),
+            ),
           ),
         ),
       ),
@@ -1044,6 +1008,12 @@ class _NoteCardState extends State<_NoteCard> {
         ? widget.budgetActuals[budget.id] ?? 0
         : 0;
 
+    final ledgerAmount = TextStyle(
+      fontSize: AppType.t13_5,
+      fontWeight: FontWeight.w600,
+      color: context.colors.fg,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1066,35 +1036,53 @@ class _NoteCardState extends State<_NoteCard> {
             ),
             const SizedBox(width: 8),
             if (widget.note.amounts.isNotEmpty)
-              // Flexible: at phone widths the amount spans overflow the card
-              // row otherwise; the title above already ellipsizes first.
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontSize: AppType.t12,
-                      fontFamily: context.colors.monoFontFamily,
-                      fontWeight: FontWeight.w500,
-                      // The arrow carries the direction; the figures stay
-                      // quiet so a list of ledgers is not a wall of red.
-                      color: context.colors.muted,
+              // Just the net, set like the Recent rows (smaller centavos);
+              // the entry count moved to the date line. A single amount
+              // takes only its own width so the title gets the rest (a
+              // Flexible split the row in half and cut the title short);
+              // mixed currencies keep the per-currency line, which can be
+              // long, so that one stays Flexible.
+              if (mixedCurrencies || amounts.isEmpty)
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      style: ledgerAmount.copyWith(
+                        fontSize: AppType.t12,
+                        fontFamily: context.colors.monoFontFamily,
+                        fontWeight: FontWeight.w500,
+                        color: context.colors.muted,
+                      ),
+                      children: _buildCardAmountSpans(
+                        widget.note,
+                        widget.financeEntries,
+                      ),
                     ),
-                    children: _buildCardAmountSpans(
-                      widget.note,
-                      widget.financeEntries,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                Text.rich(
+                  TextSpan(
+                    style: ledgerAmount,
+                    children: moneySpansSplit(
+                      net,
+                      amounts.first.currency ?? widget.note.currency ?? 'PHP',
+                      ledgerAmount,
+                      scale: 0.78,
+                      alpha: 0.7,
                     ),
                   ),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
           ],
         ),
         if (amounts.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 18, top: 2),
             child: Text(
-              _financeDateRange(amounts),
+              '${_financeDateRange(amounts)} · ${amounts.length} '
+              '${amounts.length == 1 ? 'entry' : 'entries'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1135,16 +1123,11 @@ class _NoteCardState extends State<_NoteCard> {
                           ? context.colors.destructive
                           : context.colors.muted,
                     ),
+                    // Whole pesos: a progress line, not a statement.
                     children: [
-                      currencySpan(budget.currency, null),
-                      TextSpan(
-                        text: formatMinor(budgetActual, budget.currency),
-                      ),
-                      const TextSpan(text: ' / '),
-                      currencySpan(budget.currency, null),
-                      TextSpan(
-                        text: formatMinor(budget.limit, budget.currency),
-                      ),
+                      ...wholeMoneySpans(budgetActual, budget.currency, null),
+                      const TextSpan(text: ' of '),
+                      ...wholeMoneySpans(budget.limit, budget.currency, null),
                     ],
                   ),
                 ),
@@ -1483,7 +1466,7 @@ class _NoteCardState extends State<_NoteCard> {
       for (var i = 0; i < codes.length; i++) {
         if (i > 0) spans.add(const TextSpan(text: ' · '));
         if (i == 0) spans.add(const TextSpan(text: 'Net '));
-        spans.addAll(moneySpans(nets[codes[i]]!, codes[i], null));
+        spans.addAll(wholeMoneySpans(nets[codes[i]]!, codes[i], null));
       }
       spans.add(
         TextSpan(
@@ -1496,7 +1479,7 @@ class _NoteCardState extends State<_NoteCard> {
     final currency = currencies.first;
     return [
       const TextSpan(text: 'Net '),
-      ...moneySpans(net, currency, null),
+      ...wholeMoneySpans(net, currency, null),
       TextSpan(
         text:
             ' · ${amounts.length} ${amounts.length == 1 ? 'entry' : 'entries'}',

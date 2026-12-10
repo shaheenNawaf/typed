@@ -42,11 +42,11 @@ class MainApp extends StatelessWidget {
           builder: (context, child) {
             final mq = MediaQuery.of(context);
             EdgeInsets clampInset(EdgeInsets e) => EdgeInsets.fromLTRB(
-                  e.left.clamp(0.0, 60.0),
-                  e.top.clamp(0.0, 60.0),
-                  e.right.clamp(0.0, 60.0),
-                  e.bottom.clamp(0.0, 60.0),
-                );
+              e.left.clamp(0.0, 60.0),
+              e.top.clamp(0.0, 60.0),
+              e.right.clamp(0.0, 60.0),
+              e.bottom.clamp(0.0, 60.0),
+            );
             return MediaQuery(
               data: mq.copyWith(
                 padding: clampInset(mq.padding),
@@ -86,8 +86,11 @@ class MainApp extends StatelessWidget {
     // amount placeholder) drew a tofu box. A fallback on every theme style
     // reaches each Text that inherits from it; the money spans in
     // finance_utils already do this per span.
-    final textTheme = _buildTextTheme(base.textTheme, colors, font)
-        .apply(fontFamilyFallback: const ['Roboto', 'Noto Sans', 'sans-serif']);
+    final textTheme = _buildTextTheme(
+      base.textTheme,
+      colors,
+      font,
+    ).apply(fontFamilyFallback: const ['Roboto', 'Noto Sans', 'sans-serif']);
     // AppRadius is the single radius scale (theme/app_metrics.dart): buttons are
     // card-class controls, sheets and dialogs are panels. Material 3's pill
     // buttons and 28px sheet corners are off-scale, so they are overridden here.
@@ -129,7 +132,8 @@ class MainApp extends StatelessWidget {
       ),
       tooltipTheme: base.tooltipTheme.copyWith(
         decoration: BoxDecoration(
-          color: (base.tooltipTheme.decoration as BoxDecoration?)?.color ??
+          color:
+              (base.tooltipTheme.decoration as BoxDecoration?)?.color ??
               base.colorScheme.inverseSurface,
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
@@ -138,77 +142,78 @@ class MainApp extends StatelessWidget {
     );
   }
 
+  // Sizes come from AppType, the one type scale (docs/VISUAL-IDENTITY.md).
   TextTheme _buildTextTheme(TextTheme base, AppColors colors, FontOption font) {
     if (!font.usesGoogleFonts) {
       return base.copyWith(
         displayLarge: TextStyle(
-          fontSize: 24,
+          fontSize: AppType.t28,
           fontWeight: FontWeight.w700,
           color: colors.fg,
           letterSpacing: -0.02,
         ),
         displayMedium: TextStyle(
-          fontSize: 20,
+          fontSize: AppType.t22,
           fontWeight: FontWeight.w500,
           color: colors.fg,
           letterSpacing: -0.015,
         ),
         displaySmall: TextStyle(
-          fontSize: 17,
+          fontSize: AppType.t15,
           fontWeight: FontWeight.w600,
           color: colors.fg,
           letterSpacing: -0.01,
         ),
         titleLarge: TextStyle(
-          fontSize: 22,
+          fontSize: AppType.t22,
           fontWeight: FontWeight.w600,
           color: colors.fg,
           height: 1.2,
         ),
         titleMedium: TextStyle(
-          fontSize: 16,
+          fontSize: AppType.t15,
           fontWeight: FontWeight.w500,
           color: colors.fg,
           height: 1.35,
         ),
         titleSmall: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.t13_5,
           fontWeight: FontWeight.w500,
           color: colors.fg,
           height: 1.0,
         ),
         bodyLarge: TextStyle(
-          fontSize: 15,
+          fontSize: AppType.t15,
           fontWeight: FontWeight.w400,
           color: colors.fg,
           height: 1.6,
         ),
         bodyMedium: TextStyle(
-          fontSize: 13,
+          fontSize: AppType.t13_5,
           fontWeight: FontWeight.w400,
           color: colors.fg,
         ),
         bodySmall: TextStyle(
-          fontSize: 12,
+          fontSize: AppType.t12,
           fontWeight: FontWeight.w400,
           color: colors.muted,
           height: 1.3,
         ),
         labelLarge: TextStyle(
-          fontSize: 14,
+          fontSize: AppType.t13_5,
           fontWeight: FontWeight.w500,
           color: colors.fg,
           height: 1.0,
         ),
         labelMedium: TextStyle(
-          fontSize: 11,
+          fontSize: AppType.t11,
           fontWeight: FontWeight.w600,
           color: colors.muted,
           letterSpacing: 0.08,
           height: 1.2,
         ),
         labelSmall: TextStyle(
-          fontSize: 11,
+          fontSize: AppType.t11,
           fontWeight: FontWeight.w400,
           color: colors.muted,
           letterSpacing: 0.04,
@@ -220,78 +225,83 @@ class MainApp extends StatelessWidget {
     return GoogleFonts.dmSansTextTheme(base).copyWith(
       displayLarge: _gf(
         font.displayFontFamily ?? font.uiFontFamily,
-        24,
+        AppType.t28,
         FontWeight.w700,
         colors.fg,
         letterSpacing: -0.02,
       ),
       displayMedium: _gf(
         font.uiFontFamily,
-        20,
+        AppType.t22,
         FontWeight.w500,
         colors.fg,
         letterSpacing: -0.015,
       ),
       displaySmall: _gf(
         font.uiFontFamily,
-        17,
+        AppType.t15,
         FontWeight.w600,
         colors.fg,
         letterSpacing: -0.01,
       ),
       titleLarge: _gf(
         font.displayFontFamily ?? font.uiFontFamily,
-        22,
+        AppType.t22,
         FontWeight.w600,
         colors.fg,
         height: 1.2,
       ),
       titleMedium: _gf(
         font.uiFontFamily,
-        16,
+        AppType.t15,
         FontWeight.w500,
         colors.fg,
         height: 1.35,
       ),
       titleSmall: _gf(
         font.uiFontFamily,
-        14,
+        AppType.t13_5,
         FontWeight.w500,
         colors.fg,
         height: 1.0,
       ),
       bodyLarge: _gf(
         font.uiFontFamily,
-        15,
+        AppType.t15,
         FontWeight.w400,
         colors.fg,
         height: 1.6,
       ),
-      bodyMedium: _gf(font.uiFontFamily, 13, FontWeight.w400, colors.fg),
+      bodyMedium: _gf(
+        font.uiFontFamily,
+        AppType.t13_5,
+        FontWeight.w400,
+        colors.fg,
+      ),
       bodySmall: _gf(
         font.uiFontFamily,
-        12,
+        AppType.t12,
         FontWeight.w400,
         colors.muted,
         height: 1.3,
       ),
       labelLarge: _gf(
         font.uiFontFamily,
-        14,
+        AppType.t13_5,
         FontWeight.w500,
         colors.fg,
         height: 1.0,
       ),
       labelMedium: _gf(
         font.uiFontFamily,
-        11,
+        AppType.t11,
         FontWeight.w600,
         colors.muted,
         letterSpacing: 0.08,
         height: 1.2,
       ),
       labelSmall: GoogleFonts.jetBrainsMono(
-        fontSize: 11,
+        fontSize: AppType.t11,
         fontWeight: FontWeight.w400,
         color: colors.muted,
         letterSpacing: 0.04,

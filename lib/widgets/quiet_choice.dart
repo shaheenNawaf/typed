@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 
 /// A quiet single-choice row: plain words, the chosen one in ink on a soft
@@ -47,7 +48,7 @@ class QuietChoice extends StatelessWidget {
                 child: Text(
                   e.value,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppType.t13_5,
                     fontWeight: e.key == value
                         ? FontWeight.w600
                         : FontWeight.w500,

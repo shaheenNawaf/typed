@@ -66,4 +66,28 @@ void main() {
     expect(moved.minute, 30);
     expect(moveToDay(null, DateTime(2026, 11, 8)).label, 'Sun, Nov 8');
   });
+
+  group('taskWhenMeta', () {
+    String meta(SpokenWhen w) => taskWhenMeta(w, now).text;
+
+    test('says the day once, with the time after it', () {
+      expect(meta(SpokenWhen(DateTime(2026, 11, 7), hour: 14)),
+          'Today · 2:00 PM');
+      expect(meta(SpokenWhen(DateTime(2026, 11, 8), partOfDay: 'evening')),
+          'Tomorrow · Evening');
+      expect(meta(SpokenWhen(DateTime(2026, 11, 10))), 'Tue');
+      expect(meta(SpokenWhen(DateTime(2026, 11, 20), hour: 9, minute: 5)),
+          'Nov 20 · 9:05 AM');
+    });
+
+    test('a passed date reads as due, and is flagged', () {
+      final y = taskWhenMeta(SpokenWhen(DateTime(2026, 11, 6)), now);
+      expect(y.text, 'Due yesterday');
+      expect(y.overdue, isTrue);
+      expect(meta(SpokenWhen(DateTime(2026, 11, 3))), 'Due Tue');
+      expect(meta(SpokenWhen(DateTime(2026, 10, 20))), 'Due Oct 20');
+      expect(taskWhenMeta(SpokenWhen(DateTime(2026, 11, 7)), now).overdue,
+          isFalse);
+    });
+  });
 }

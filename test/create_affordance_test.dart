@@ -82,7 +82,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('mobile notes: no FAB, no header New; dock Create opens picker',
+  testWidgets('mobile notes: no FAB, no header New; + then Note opens picker',
       (tester) async {
     await seed(tab: 'notes');
     await pumpHome(tester, surface: const Size(390, 844));
@@ -92,6 +92,10 @@ void main() {
     expect(bySemanticsLabel('Create'), findsOneWidget);
 
     await tester.tap(bySemanticsLabel('Create'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    // The + menu, then Note: the same menu on every tab but Finance.
+    await tester.tap(find.text('Note'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Blank note'), findsOneWidget);
