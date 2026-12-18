@@ -58,3 +58,15 @@ flutter_sdk/
 tools/voice_model/data/
 tools/voice_model/out/
 tools/voice_model/logs/
+
+# Launch kit media (video renders, audio, photos, store frames): rebuilt by the
+# scripts beside them, too large for git, and partly licensed or personal.
+docs/launch-video/**/*.mp4
+docs/launch-video/**/*.wav
+docs/launch-video/**/*.jpg
+docs/launch-video/**/*.png
+docs/launch-video/**/*.webp
+docs/facebook-kit/**/*.jpg
+docs/facebook-kit/**/*.png
+docs/facebook-kit/**/*.webp
+docs/store-screenshots/**/*.png

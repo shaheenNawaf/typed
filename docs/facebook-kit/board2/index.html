@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Typed on Facebook</title>
+<meta name="claude:search" content="Two finished design passes for an app's Facebook page, Resibo and Sinabi mo, each shown as a mock page with a cover, swipeable carousels and ready captions. Above them, what real competitor posts earn and why. Below, the brand voice rules. A pitch board on warm paper with coral and ink.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&family=Changa:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#F3F1EC,#121619);--panel:light-dark(#FFFFFF,#1B2126);--ink:light-dark(#1A242E,#EEF0F2);--mut:light-dark(#5F6B76,#9AA3AB);
+  --line:light-dark(#1A242E1a,#ffffff1c);--coral:light-dark(#CC4D3C,#FF7A66);--fb:light-dark(#FFFFFF,#242526);--fbl:light-dark(#E4E6EB,#3A3B3C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;margin:0;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px);font-weight:600}
+h2{font-size:clamp(28px,3.4vw,40px);font-weight:600}
+h3{font-size:20px;font-weight:600}
+p{margin:0;max-width:68ch}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+section{padding-block:44px;border-top:1px solid var(--line)}
+section>.in{display:grid;gap:22px}
+.lede{color:var(--mut);font-size:17px}
+header{padding-block:48px 28px}
+header .in{display:grid;gap:14px}
+.jump{display:flex;flex-wrap:wrap;gap:10px}
+.jump a{text-decoration:none;color:inherit;padding:10px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);min-height:44px;display:inline-flex;align-items:center;font-weight:500}
+/* findings */
+.find{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.fc{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+.fc img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:top;display:block}
+.fc div{padding:14px 16px 16px;display:grid;gap:6px;align-content:start}
+.fc .n{font:600 28px/1 Outfit,sans-serif;color:var(--coral)}
+.fc .n small{font:500 14px/1 "DM Sans",sans-serif;color:var(--mut);margin-left:6px}
+.fc p{font-size:15px}
+.rules{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));margin:0;padding:0;list-style:none;counter-reset:r}
+.rules li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:15px}
+.rules b{display:block;font:600 17px/1.3 Outfit,sans-serif;margin-bottom:4px}
+/* pass */
+.pass>.in{gap:26px}
+.ph{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+.ph .tag{font:600 15px/1 Outfit,sans-serif;color:#fff;background:var(--coral);padding:8px 12px;border-radius:10px}
+.fbp{background:var(--fb);border:1px solid var(--fbl);border-radius:14px;overflow:hidden;box-shadow:0 14px 40px #1A242E1c}
+.cov{aspect-ratio:1640/856}.cov img{width:100%;height:100%;display:block;object-fit:cover}
+.who{display:flex;gap:16px;align-items:flex-end;padding:0 20px 16px;margin-top:-50px;position:relative}
+.av{width:116px;height:116px;border-radius:50%;border:4px solid var(--fb);overflow:hidden;flex:none}
+.av img{width:100%;height:100%;display:block}
+.who h3{font-size:28px}.who p{font-size:14px;color:var(--mut)}
+.posts{display:grid;gap:18px;padding:0 20px 22px}
+.post{border:1px solid var(--fbl);border-radius:12px;overflow:hidden;background:var(--fb)}
+.cap{padding:14px 16px;font-size:15px;white-space:pre-line}
+.cap .k{display:block;font:600 12px/1 "DM Sans",sans-serif;color:var(--mut);margin-bottom:8px}
+.car{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 0 4px}
+.car img{flex:none;width:min(78%,420px);aspect-ratio:4/5;scroll-snap-align:start;display:block}
+.car.one img{width:min(100%,520px)}
+.why{padding:10px 16px 14px;font-size:14px;color:var(--mut);border-top:1px solid var(--fbl)}
+.why b{color:var(--ink)}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:760px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.cmp div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.cmp ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:15px}
+.voice{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.voice div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.say{display:grid;gap:6px;font-size:15px}
+.say span{padding:8px 12px;border-radius:10px;background:var(--bg)}
+.say .no{text-decoration:line-through;color:var(--mut)}
+.mono{font-family:"JetBrains Mono",monospace;font-size:13px}
+a:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+footer{padding-block:20px 56px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Typed on Facebook: passes 3 and 4</h1>
+  <p class="lede">I read individual competitor posts this time: the captions, the creative and the comment counts. Both passes follow the same rules: every frame is filled by one real subject, no mascot, Gamatek as its wordmark only, and each post asks people to do something. Swipe the carousels.</p>
+  <nav class="jump"><a href="#learned">What the posts taught</a><a href="#p3">Pass 3 · Resibo</a><a href="#p4">Pass 4 · Sinabi mo</a><a href="#voice">Brand voice</a></nav>
+</div></header>
+
+<section id="learned"><div class="in">
+  <h2>What real posts earn, and why</h2>
+  <div class="find" id="find"></div>
+  <ul class="rules" id="rules"></ul>
+</div></section>
+
+<div id="passes"></div>
+
+<section id="voice"><div class="in">
+  <h2>Brand voice</h2>
+  <p class="lede">Typed talks like the friend who keeps the resibo: notices where the money went, never judges, says it in Taglish, keeps it short.</p>
+  <div class="voice" id="vc"></div>
+</div></section>
+
+<footer><div class="in">Full-size files: docs/facebook-kit/out (P3_*, P4_*). Built by docs/facebook-kit/v4.py. Covers 1640 × 856, posts 1080 × 1350. Not committed.</div></footer>
+
+<script>
+{
+const F=[
+ ['r_gotyme_redflag','1.1K','177 comments','GoTyme · quiz carousel','"How many red flags did you spot? Drop your score." Hook slide, A/B slide, Answer slide. People post their score ("2 out of 3 HAHA").'],
+ ['r_gcash_steps','332','179 comments','GCash · how-to carousel','Caption opens with a Taglish question: "Alam mo ba…". Then Step 1, 2, 3, each a real screen filling the slide, in one frame.'],
+ ['r_finch_relatable','533','52 shares','Finch · relatable','"It\'s too early for this kind of talk." One line people send to friends. Shares beat comments here.'],
+ ['r_gotyme_gifts','1K','169 comments','GoTyme · ask a question','"Drop the gift you\'ve been hoping to receive." A plain question in the caption does the work.'],
+ ['r_cleo_post','1','1 comment','Cleo · polished quote','Beautiful, editorial, and nobody answers. No hook, nothing to do.'],
+ ['r_todoist_ramble','13','18 comments','Todoist · Ramble (1 Dec)','"Why type when you can just… talk?" Typed\'s pitch, in English and without money. Taglish and pesos are Typed\'s edge.']];
+document.getElementById('find').innerHTML=F.map(([i,n,s,t,d])=>`<article class="fc"><img src="img/${i}.webp" alt="${t}" loading="lazy"><div><span class="n">${n}<small>reactions · ${s}</small></span><h3>${t}</h3><p>${d}</p></div></article>`).join('');
+const R=[['Ask for something','Every high-comment post asks: drop your score, your gift, your answer. A post with nothing to do gets nothing.'],
+ ['Carousels teach and quiz','Hook, then the work, then the answer. GoTyme and GCash both run it, with the same frame on every slide.'],
+ ['The screen is the picture','GCash fills each slide with a real phone screen. No decoration around it.'],
+ ['Relatable gets shared','One true line about everyday life travels further than a feature.']];
+document.getElementById('rules').innerHTML=R.map(([b,t])=>`<li><b>${b}</b>${t}</li>`).join('');
+const P=[
+ {id:'p3',k:'P3',name:'Pass 3 · Resibo',prof:'prof_ink',bio:'Saan napunta ang sweldo mo? Sabihin mo lang kay Typed.',
+  idea:'The world of the resibo: thermal-paper receipts in the brand\'s mono type, full-bleed coral, ink and paper, one huge headline per slide, and real screens bleeding off the bottom.',
+  posts:[
+   {s:['quiz1','quiz2','quiz3'],k:'Quiz carousel · from GoTyme',c:'Isang sabi lang, ilan kaya ang na-log? 🤔\nI-comment ang A, B o C bago ka mag-swipe. Sagot sa huling slide.',w:'<b>Why:</b> the same hook, choose and answer structure as GoTyme\'s 177-comment post. Empty dashed slots on slide 1 make you guess.'},
+   {s:['relate'],k:'Relatable · from Finch',c:'Day 3 pa lang pero petsa de peligro na. 🫠\nI-tag ang kasama mo sa Grab at kape.',w:'<b>Why:</b> one true line plus a receipt everyone recognises, made to be shared and tagged.'},
+   {s:['how1','how2','how3'],k:'How-to carousel · from GCash',c:'Alam mo ba na pwede mo nang sabihin lang ang gastos mo? 🎙️\nTatlong hakbang. Libre sa Play Store.',w:'<b>Why:</b> GCash\'s Taglish question hook and Step 1, 2, 3. The real screen fills every slide.'}]},
+ {id:'p4',k:'P4',name:'Pass 4 · Sinabi mo',prof:'prof_cream',bio:'Kausapin mo lang. Ako na bahala sa gastos at gagawin mo.',
+  idea:'A conversation with Typed. You talk in big coral voice bubbles; Typed answers with the real cards it saves. Everyone already reads Messenger, so it needs no explaining, and it shows the voice feature in every post.',
+  posts:[
+   {s:['quiz1','quiz2'],k:'Quiz carousel · from GoTyme',c:'Sinabi ko \'to kay Typed. Ilan sa tingin mo ang na-log? A, B o C? 👇',w:'<b>Why:</b> quick-reply chips are a ready-made A/B/C, and the answer slide is Typed replying.'},
+   {s:['relate'],k:'Relatable · from Finch',c:'Ika-18 na. Ayoko na magtanong. 🙃',w:'<b>Why:</b> the punchline is the user\'s own "…ay." Very shareable.'},
+   {s:['how1','how2','how3'],k:'How-to carousel · from GCash',c:'Paano gamitin si Typed? Tanungin mo lang siya. 😄\nLibre, walang account, gumagana offline.',w:'<b>Why:</b> the steps are Typed\'s own replies, and the last slide is the download card.'}]}];
+document.getElementById('passes').innerHTML=P.map(p=>`
+<section class="pass" id="${p.id}"><div class="in">
+  <div class="ph"><h2>${p.name}</h2><span class="tag">${p.k==='P3'?'My pick':'Option'}</span></div>
+  <p class="lede">${p.idea}</p>
+  <div class="fbp">
+    <div class="cov"><img src="img/${p.k}_cover.webp" alt="${p.name} cover"></div>
+    <div class="who"><div class="av"><img src="img/${p.prof}.webp" alt="Profile picture"></div><div><h3>Typed</h3><p>App page · ${p.bio}</p></div></div>
+    <div class="posts">${p.posts.map(o=>`<article class="post"><div class="cap"><span class="k">${o.k}</span>${o.c}</div>
+      <div class="car${o.s.length===1?' one':''}" tabindex="0" aria-label="${o.k}">${o.s.map(x=>`<img src="img/${p.k}_${x}.webp" alt="${p.name} ${x}" loading="lazy">`).join('')}</div>
+      <div class="why">${o.w}</div></article>`).join('')}</div>
+  </div>
+</div></section>`).join('')+`
+<section><div class="in"><h2>Resibo or Sinabi mo</h2><div class="cmp">
+ <div><h3>Pass 3 · Resibo</h3><ul><li>Loudest in a feed: full-bleed coral and ink.</li><li>The receipt is a strong, ownable symbol for "saan napunta".</li><li>Leans on money; tasks get fewer posts.</li></ul></div>
+ <div><h3>Pass 4 · Sinabi mo</h3><ul><li>Every post shows the voice feature, the thing Todoist just launched.</li><li>Covers money and tasks equally.</li><li>Paper ground is calmer, so it stands out less in a feed.</li></ul></div>
+</div><p class="lede">They mix well: Resibo for relatable and quiz posts, Sinabi mo for how-tos. They share the type, palette and wordmark.</p></div></section>`;
+const V=[['We are','The friend who keeps the resibo. Notices, never judges. Funny about money, never about the person.'],
+ ['We say','Taglish, the way people talk to the app. Pesos, real places, real days: sweldo, 15/30, petsa de peligro, Grab, kape, load, ambag.'],
+ ['We do','Every caption ends with something to do: a guess, a comment, a tag, the link.']];
+document.getElementById('vc').innerHTML=V.map(([h,t])=>`<div><h3>${h}</h3><p>${t}</p></div>`).join('')+`<div><h3>Like this, not that</h3><div class="say"><span>Day 3 pa lang pero petsa de peligro na. 🫠</span><span class="no">Take control of your finances today!</span><span>Sabihin mo lang. Ako na bahala.</span><span class="no">Leverage AI-powered voice input.</span></div></div>`;
+}
+</script>
+</body>
+</html>

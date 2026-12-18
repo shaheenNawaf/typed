@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Typed social kit</title>
+<meta name="claude:search" content="A social media template kit for an app's Facebook and Instagram posts. It breaks down how competitor posts are built, then gives three grounds, a fixed frame, five templates and four hero types that mix and match into post series. Shown as rendered posts on a warm paper board with coral and ink.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@500&family=Changa:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#F3F1EC,#121619);--panel:light-dark(#FFFFFF,#1B2126);--ink:light-dark(#1A242E,#EEF0F2);--mut:light-dark(#5F6B76,#9AA3AB);
+  --line:light-dark(#1A242E1a,#ffffff1c);--coral:light-dark(#CC4D3C,#FF7A66);--code:light-dark(#1A242E,#0B0F12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;margin:0;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(36px,5.4vw,56px);font-weight:600}
+h2{font-size:clamp(28px,3.4vw,40px);font-weight:600}
+h3{font-size:19px;font-weight:600}
+p{margin:0;max-width:68ch}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+section{padding-block:48px;border-top:1px solid var(--line)}
+section>.in{display:grid;gap:24px}
+.lede{color:var(--mut);font-size:17px}
+.hero{background:#CC4D3C;color:#fff;padding-block:52px 0;overflow:hidden}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:end}
+@media(max-width:860px){.hero .in{grid-template-columns:minmax(0,1fr)}}
+.hero p{color:#ffffffd9;font-size:18px;margin-top:14px}
+.hero .strip{display:flex;gap:12px;align-items:flex-end;padding-bottom:0;transform:translateY(40px)}
+.hero .strip img{width:33%;border-radius:14px 14px 0 0;box-shadow:0 20px 50px #0004;display:block}
+.hero .strip img:nth-child(2){transform:translateY(-28px)}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding-bottom:52px}
+.jump a{color:#fff;text-decoration:none;border:1.5px solid #ffffff66;border-radius:999px;padding:10px 16px;min-height:44px;display:inline-flex;align-items:center;font-weight:500}
+.jump a:hover{background:#ffffff1a}
+/* anatomy */
+.anat{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.an{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:grid;grid-template-columns:150px minmax(0,1fr)}
+.an img{width:150px;height:100%;object-fit:cover;object-position:top;display:block}
+.an div{padding:14px 16px;display:grid;gap:6px;align-content:start}
+.an dl{margin:0;display:grid;gap:4px;font-size:14px}
+.an dt{display:inline;font-weight:700}.an dd{display:inline;margin:0;color:var(--mut)}
+.an dd::after{content:"";display:block}
+.laws{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));list-style:none;margin:0;padding:0}
+.laws li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:6px}
+.laws b{font:600 18px/1.2 Outfit,sans-serif}
+.laws span{font-size:15px;color:var(--mut)}
+/* tokens */
+.grounds{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.gd{border-radius:16px;padding:22px;min-height:190px;display:grid;align-content:space-between;gap:12px}
+.gd h3{font-size:26px}.gd p{font-size:14px;opacity:.85}
+.gd .use{font:600 13px/1 "DM Sans";padding:6px 10px;border-radius:999px;background:#ffffff26;justify-self:start}
+.typescale{display:grid;gap:12px}
+.ts{display:grid;grid-template-columns:9em minmax(0,1fr);gap:16px;align-items:baseline;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.ts span{color:var(--mut);font-size:14px}
+.frame{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:720px){.frame{grid-template-columns:minmax(0,1fr)}}
+.fd{position:relative;aspect-ratio:4/5;background:#CC4D3C;border-radius:14px;overflow:hidden;color:#fff;font:600 12px/1.2 "DM Sans"}
+.fd div{position:absolute;left:7%;right:7%;border:1.5px dashed #ffffffaa;border-radius:8px;display:grid;place-items:center;text-align:center}
+.zones{display:grid;gap:8px;margin:0;padding-left:20px}
+/* templates */
+.tpls{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+.tp{display:grid;gap:8px}
+.tp img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;display:block;box-shadow:0 10px 26px #1A242E1f}
+.tp b{font:600 17px/1.2 Outfit,sans-serif}
+.tp span{font-size:14px;color:var(--mut)}
+/* series */
+.ser{display:grid;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.ser .hd{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between}
+.ser .meta{font-size:14px;color:var(--mut)}
+.car{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.car img{flex:none;width:min(70%,300px);aspect-ratio:4/5;border-radius:10px;scroll-snap-align:start;display:block}
+.cap{font-size:15px;background:var(--bg);border-radius:10px;padding:12px 14px;white-space:pre-line}
+.covers{display:grid;gap:14px}
+.covers img{width:100%;border-radius:12px;display:block;box-shadow:0 10px 26px #1A242E1f}
+.c2{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.co{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr))}.co figure{margin:0;display:grid;gap:8px}.co img{width:100%;border-radius:12px;display:block;box-shadow:0 10px 26px #1A242E1f}.co figcaption{font-size:14px;color:var(--mut)}.co b{color:var(--ink)}
+.pf{display:flex;flex-wrap:wrap;gap:28px}.pf figure{margin:0;text-align:center}.pf img{width:160px;height:160px;border-radius:50%;display:block;box-shadow:0 0 0 1px #1A242E22,0 8px 20px #1A242E1a}.pf figcaption{margin-top:8px;font-size:13px;opacity:.75;max-width:180px}
+@media(max-width:640px){.c2{grid-template-columns:minmax(0,1fr)}}
+pre{background:var(--code);color:#E8EAEC;border-radius:14px;padding:18px;overflow-x:auto;font:500 13px/1.6 "JetBrains Mono",monospace;margin:0}
+.copy{justify-self:start;font:600 14px "DM Sans";padding:10px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;min-height:44px}
+.gm{font:800 1em/1 Changa,sans-serif}
+a:focus-visible,button:focus-visible,.car:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+footer{padding-block:24px 56px;color:var(--mut);font-size:14px}
+#ph{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <div>
+    <h1>Typed social kit</h1>
+    <p>Three grounds, one frame, five templates and four kinds of hero, built from how GCash, GoTyme and Monzo make their posts. Pick a template, a ground and the words; the kit does the layout. Every post shows the real app and asks people to do something.</p>
+    <nav class="jump"><a href="#photos">Photo posts</a><a href="#how">How they build posts</a><a href="#system">The system</a><a href="#templates">Templates</a><a href="#series">Series</a><a href="#make">Make a post</a></nav>
+  </div>
+  <div class="strip"><img src="img/quiz_1.webp" alt="Quiz hook post"><img src="img/how_2.webp" alt="How-to step post"><img src="img/relate.webp" alt="Relatable receipt post"></div>
+</div></header>
+
+<section id="photos"><div class="in">
+  <h2>Photo posts</h2>
+  <p class="lede">Realistic photos from Nano Banana 3 with the real app screen put onto the phone afterwards, so every amount and label is exact. Hands only, no faces. Same frame as the rest of the kit: two-line headline, one lifted card, gamatek and the call to action on one row.</p>
+  <div class="tpls" id="ph"></div>
+</div></section>
+
+<section id="how"><div class="in">
+  <h2>How they build posts</h2>
+  <p class="lede">Six creatives, opened at full size. Different brands, the same moves.</p>
+  <div class="anat" id="anat"></div>
+  <ul class="laws" id="laws"></ul>
+</div></section>
+
+<section id="system"><div class="in">
+  <h2>The system</h2>
+  <h3>Grounds: one per series, the same on every slide</h3>
+  <div class="grounds">
+    <div class="gd" style="background:radial-gradient(75% 60% at 50% 60%,#DE6553,#CC4D3C 55%,#B03F31);color:#fff"><span class="use">How-to · Statements · Covers</span><div><h3>Coral</h3><p>The brand field. White words, ink period. A lamp behind the hero, darker edges.</p></div></div>
+    <div class="gd" style="background:radial-gradient(75% 60% at 50% 60%,#2C3946,#1A242E 55%,#111820);color:#F3F1EC"><span class="use">Relatable · What's new</span><div><h3>Ink</h3><p>Night. Paper words, the light coral #FF7A66 for the period and pills.</p></div></div>
+    <div class="gd" style="background:#F3F1EC;color:#1A242E;background-image:linear-gradient(#1A242E0d 1.5px,transparent 1.5px),linear-gradient(90deg,#1A242E0d 1.5px,transparent 1.5px);background-size:22px 22px;box-shadow:inset 0 0 0 1px #1A242E1a"><span class="use" style="background:#1A242E14">Quizzes</span><div><h3>Paper</h3><p>The store screenshots' grid. Ink words, coral period, white panels.</p></div></div>
+  </div>
+  <h3>Type</h3>
+  <div class="typescale">
+    <div class="ts"><span>Headline</span><div style="font:700 44px/1.05 Outfit,sans-serif;letter-spacing:-.03em">Pindutin ang mic<span style="color:var(--coral)">.</span></div></div>
+    <div class="ts"><span>Pill · DM Sans 700</span><div><span style="font:700 15px/1 'DM Sans';background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px">Step 1</span></div></div>
+    <div class="ts"><span>Sub · DM Sans 500</span><div style="font:500 20px/1.35 'DM Sans'">Sabihin mo ang gastos mo kung paano mo talaga sinasabi.</div></div>
+    <div class="ts"><span>Receipt · JetBrains Mono</span><div style="font:500 18px/1.4 'JetBrains Mono',monospace">Grab ........ ₱180</div></div>
+    <div class="ts"><span>Credit · Changa 800</span><div style="font-size:22px"><span style="font:500 14px 'DM Sans';opacity:.7">a </span><span class="gm">gamatek</span></div></div>
+  </div>
+  <p class="lede">Headlines are Outfit 700 at 96 px on a 1080 canvas, centred, two short lines at most. Only the closing period or question mark takes the accent: that's the brand signature, the same as the "t." mark. Longer lines shrink automatically to fit.</p>
+  <h3>The frame</h3>
+  <div class="frame">
+    <div class="fd" aria-label="Frame zones">
+      <div style="top:3%;height:6%">typed. · counter</div>
+      <div style="top:12%;height:5%;left:32%;right:32%">pill</div>
+      <div style="top:19%;height:16%">headline</div>
+      <div style="top:38%;height:50%">hero (real app)</div>
+      <div style="top:91%;height:6%">a gamatek · Link sa bio</div>
+    </div>
+    <ol class="zones">
+      <li><b>Top row</b>: "typed." left, slide counter right. Always there, so every slide is recognisably ours.</li>
+      <li><b>Pill</b>: the series or step: Hulaan mo, Step 2, Sagot: C, Bago sa Typed.</li>
+      <li><b>Headline</b>: the hook. Sentence case, Taglish.</li>
+      <li><b>Hero</b>: always the real app, and one piece of it crosses a boundary.</li>
+      <li><b>Footer</b>: "a gamatek" and the call to action, on a fade so the hero can run underneath.</li>
+    </ol>
+  </div>
+</div></section>
+
+<section id="templates"><div class="in">
+  <h2>Templates and heroes</h2>
+  <p class="lede">Five layouts. Any hero goes into the hook and choice layouts, so they mix freely.</p>
+  <div class="tpls" id="tpls"></div>
+</div></section>
+
+<section id="series"><div class="in">
+  <h2>Series, ready to post</h2>
+  <p class="lede">Swipe each one. Captions follow the voice: Taglish, short, and ending with something to do.</p>
+  <div id="ser" style="display:grid;gap:18px"></div>
+  <h3>Cover</h3>
+  <div class="covers"><img src="img/cover_final.webp?v=3" alt="Cover: friends on a Manila street at golden hour under the line Say it once, Typed sorts it, with a paper strip holding the wordmark, proof points and a Download now button with Apple and Android logos"></div>
+  <p class="lede">Layout 3 on photo A, with one big line; the photo keeps a small 20px corner so it is not a copy of GoTyme. The strip, raised clear of where the profile picture overlaps the bottom, carries the proof points and Download now with the Apple and Android marks. Everything sits inside the band a computer shows; on a phone a strip of empty paper shows under it.</p>
+  <h3>Cover, strip on top</h3>
+  <div class="covers"><img src="img/cover_top.webp?v=1" alt="Cover variant: the paper strip with the wordmark, proof points and Download now sits above the Manila street photo, whose top corners are rounded"></div>
+  <p class="lede">The same parts flipped: the strip sits above the photo, and the photo's 20px corners move to its top. A computer hides the top 116px, so the strip is centred in the part it shows; on a phone that 116px shows as paper above the strip. The photo runs to the bottom edge, so the profile picture lands on the street, not on the text.</p>
+  <h3>Cover: layout 3, photo A, tagline options</h3>
+  <p class="lede">The framed GoTyme layout on the Manila street photo. Only the line changes.</p>
+  <div class="co">
+    <figure><img src="img/cover_tag_t1.webp?v=1" alt="Cover with the tagline Type it or say it."><figcaption><b>1 · Type it or say it.</b> The current tagline. Says both ways in; English.</figcaption></figure>
+    <figure><img src="img/cover_tag_t2.webp?v=1" alt="Cover with the tagline Sabihin mo lang."><figcaption><b>2 · Sabihin mo lang.</b> Shortest. Echoes the button, "Sabihin mo kay Typed".</figcaption></figure>
+    <figure><img src="img/cover_tag_t3.webp?v=1" alt="Cover with the tagline Isang sabi, tapos na."><figcaption><b>3 · Isang sabi, tapos na.</b> The promise: one sentence, done.</figcaption></figure>
+    <figure><img src="img/cover_tag_t4.webp?v=1" alt="Cover with the tagline Sabihin mo, si Typed na bahala."><figcaption><b>4 · Sabihin mo, si Typed na bahala.</b> The most natural Taglish; names the app.</figcaption></figure>
+    <figure><img src="img/cover_tag_t5.webp?v=1" alt="Cover with the tagline Say it once. Typed sorts it."><figcaption><b>5 · Say it once. Typed sorts it.</b> English; closest to the store tagline "Typed sorts it."</figcaption></figure>
+    <figure><img src="img/cover_tag_t6.webp?v=1" alt="Cover with the tagline Gastos, gawain, sabihin mo lang."><figcaption><b>6 · Gastos, gawain, sabihin mo lang.</b> Says what it is for: money and tasks.</figcaption></figure>
+  </div>
+  <h3>Cover layouts</h3>
+  <p class="lede">Same photo, five ways to arrange it, each taken from a brand's real cover. Everything that matters sits inside the band a computer shows (y 116 to 740 of 856). Any photo below can go into any layout.</p>
+  <div class="co">
+    <figure><img src="img/cover_lay1.webp?v=1" alt="Layout 1: one big line centred over the photo"><figcaption><b>1 · One big line</b> (Monzo). The photo does the talking; nothing else.</figcaption></figure>
+    <figure><img src="img/cover_lay2.webp?v=1" alt="Layout 2: wordmark, two-line headline and button on the right, the moment on the left"><figcaption><b>2 · Text block + moment</b> (GCash). Wordmark, line and button on one side, the person on the other.</figcaption></figure>
+    <figure><img src="img/cover_lay3.webp?v=1" alt="Layout 3: photo in a rounded panel above a paper strip with the wordmark, proof points and button"><figcaption><b>3 · Framed + brand strip</b> (GoTyme). The proof points get a home: on this phone, airplane mode, no account.</figcaption></figure>
+    <figure><img src="img/cover_lay4.webp?v=1" alt="Layout 4: the line and the real voice sheet beside the woman"><figcaption><b>4 · Moment + real app</b>. The real voice sheet next to the person saying it; ties the cover to the posts.</figcaption></figure>
+    <figure><img src="img/cover_lay5.webp?v=1" alt="Layout 5: paper grid on the left with the words, photo on the right, real transcript card across the seam"><figcaption><b>5 · Split</b>. The store screenshots' paper grid on the left, the photo on the right, the real transcript crossing the seam.</figcaption></figure>
+  </div>
+  <h3>Cover photos</h3>
+  <p class="lede">Built like GCash, GoTyme and Monzo build theirs: a real moment, one big line, no product shot. Everything that matters sits inside the band Facebook shows on a computer (y 116 to 740 of 856), and the line survives the phone crop. Pick one.</p>
+  <div class="co">
+    <figure><img src="img/cover_opt_street.webp?v=1" alt="Cover A: friends on a Manila street at golden hour, Type it or say it."><figcaption><b>A · Street</b> "Type it or say it." Golden hour, friends from behind, one saying a memo.</figcaption></figure>
+    <figure><img src="img/cover_opt_jeepney.webp?v=1" alt="Cover B: inside a jeepney at dusk, Sabihin mo lang."><figcaption><b>B · Jeepney</b> "Sabihin mo lang." Commute at dusk, a passenger saying a memo.</figcaption></figure>
+    <figure><img src="img/cover_opt_carinderia.webp?v=1" alt="Cover C: office friends at a carinderia lunch, Isang sabi, tapos na."><figcaption><b>C · Carinderia</b> "Isang sabi, tapos na." Office lunch; the only one with faces.</figcaption></figure>
+    <figure><img src="img/cover_opt_nightmarket.webp?v=1" alt="Cover D: friends at a night market, Saan napunta ang sweldo?"><figcaption><b>D · Night market</b> "Saan napunta ang sweldo?" A money hook, more campaign than evergreen.</figcaption></figure>
+  </div>
+  <h3>Profile picture</h3>
+  <div class="pf"><figure><img src="img/profile.webp?v=2" alt="Profile picture: t. on cream"><figcaption>A. Cream, same as the app icon</figcaption></figure>
+    <figure><img src="img/profile_coral.webp?v=1" alt="Profile picture: t. on coral"><figcaption>B. Coral, stands out on Facebook's white</figcaption></figure>
+    <figure><img src="img/profile_ink.webp?v=1" alt="Profile picture: t. on ink"><figcaption>C. Ink, coral dot: reads like a dark-mode app</figcaption></figure>
+    <figure><img src="img/profile_paper.webp?v=1" alt="Profile picture: t. on warm paper"><figcaption>D. Warm paper, same ground as the cover strip</figcaption></figure>
+    <figure><img src="img/profile_coral_ink.webp?v=1" alt="Profile picture: ink t. on coral, cream dot"><figcaption>E. Coral with an ink t</figcaption></figure>
+    <figure><img src="img/profile_coral_mono.webp?v=1" alt="Profile picture: cream t. on coral"><figcaption>F. Coral, all cream: one colour on the field</figcaption></figure>
+    <figure><img src="img/profile_tile.webp?v=1" alt="Profile picture: the app icon tile on paper"><figcaption>G. The app icon itself, so the page matches the home screen</figcaption></figure>
+    <figure><img src="img/profile_word.webp?v=1" alt="Profile picture: the typed. wordmark"><figcaption>H. Wordmark: says the name, but too small to read at comment size</figcaption></figure></div>
+  <details style="margin-top:14px"><summary>Earlier covers</summary>
+  <div class="covers" style="margin-top:12px"><img src="img/cover_coral.webp" alt="Cover on coral">
+    <div class="c2"><img src="img/cover_ink.webp" alt="Cover on ink"><img src="img/cover_paper.webp" alt="Cover on paper"></div></div></details>
+</div></section>
+
+<section id="make"><div class="in">
+  <h2>Make a post</h2>
+  <p class="lede">Add a dict to POSTS in <span style="font-family:'JetBrains Mono',monospace;font-size:14px">docs/facebook-kit/kit.py</span>, run it, render. A new post is about ten lines.</p>
+  <button class="copy" id="cp" type="button">Copy example</button>
+<pre id="code">POSTS['tip_kape'] = dict(t='hook', g='coral', pill='Tip', hl=['Ilang kape na', 'ngayong linggo?'],
+    sub='Sabihin mo lang "kape 140" pagkatapos bumili.',
+    hero=card('coffee', 'Kape', 'Food · Today', '₱140', 110, 640, 860)
+         + card('coffee', 'Kape', 'Food · Kahapon', '₱150', 170, 800, 800, rot=-3))
+
+# then:
+python -E docs/facebook-kit/kit.py
+node docs/store-screenshots/shoot.js &lt;kit_out/tip_kape.html&gt; tip_kape.png 1080 1350</pre>
+</div></section>
+
+<footer><div class="in">Files: docs/facebook-kit/kit.py (the kit), kit_out/ (full-size posts and covers), research/ (the creatives studied). Call to action is "Link sa bio" until the Play Store listing is live. Not committed.</div></footer>
+
+<script>
+{
+const PH=[['photo_payday','Payday table','Saan napunta ang sweldo mo? 🫠 Sabihin mo lang kay Typed, siya na bahala.'],
+ ['photo_jeepney','Jeepney','"Meralco 2,450, bayad na." Sa jeep pa lang, naka-log na. 🚌⚡'],
+ ['photo_carinderia','Carinderia','Lunch ₱270? Sabihin mo lang bago ka pa matapos kumain. 🍛'],
+ ['photo_milktea','Milk tea','Pang-ilang milk tea mo na this week? Bilangin natin. 🧋'],
+ ['photo_product','Product','Type it or say it. Typed sorts it.'],
+ ['photo_wfh','Work from home','Lahat ng gagawin mo, sinabi mo lang. ✅'],
+ ['photo_voice','Voice: one sentence','Isang sabi lang: "Remind me to call Ate Joy bukas at 4, then Grab papunta office 180, tapos lunch 250." Isang sabi, tapos na ang listahan. 🗣️'],
+ ['photo_offline','Offline','Naka-airplane mode? Gumagana pa rin. Sa phone mismo nangyayari ang transcription. ✈️'],
+ ['photo_private','Privacy','Boses mo, sa phone mo lang. Walang account, walang sign-up. 🔒']];
+document.getElementById('ph').innerHTML=PH.map(([i,b,s])=>`<div class="tp"><img src="img/${i}.webp?v=c4" alt="${b} photo post" loading="lazy"><b>${b}</b><span>${s}</span></div>`).join('');
+const A=[
+ ['r_gcash_step2','GCash · Step 2',[['Frame','logo top-left, campaign badge top-right'],['Type','white heavy sans, centred, 2 lines, step pill above'],['Ground','deep blue with a bright centre behind the phone'],['Merge','the key UI card is lifted out, enlarged, over the phone edge']]],
+ ['r_gcash_hook','GCash · hook',[['Frame','same logo and badge as every slide'],['Type','the prize as the biggest line; white "Here\'s how!" button'],['Ground','the same blue lamp'],['Merge','a person holds the phone; props break the edges']]],
+ ['r_gotyme_quizA','GoTyme · quiz',[['Frame','plain footer strip with "Download the app"'],['Type','dark bold question, centred, 2 lines'],['Ground','pale mist, no colour'],['Merge','phones cropped to just the notification; A/B badges sit over the panel edge']]],
+ ['r_gotyme_promo','GoTyme · promo',[['Frame','co-brand lockup top-centre'],['Type','white bold over a dark photo fade'],['Ground','a real photo of a hand and phone'],['Merge','three glass cards explain the mechanics; date pill below']]],
+ ['r_monzo_statement','Monzo · statement',[['Frame','none; the colour is the brand'],['Type','one huge heavy line, centred'],['Ground','flat brand coral'],['Merge','sticker illustrations intrude into the words']]],
+ ['r_monzo_cluster','Monzo · explainer',[['Frame','numbered heading, small legal line'],['Type','white bold heading, body centred'],['Ground','flat navy'],['Merge','a main UI card with two smaller cards overlapping its corners']]]];
+document.getElementById('anat').innerHTML=A.map(([i,t,d])=>`<article class="an"><img src="img/${i}.webp" alt="${t}" loading="lazy"><div><h3>${t}</h3><dl>${d.map(([k,v])=>`<dt>${k}: </dt><dd>${v}</dd>`).join('')}</dl></div></article>`).join('');
+const L=[['One fixed frame','Logo and footer sit in the same place on every slide, so you know whose post it is before reading.'],
+ ['One idea, huge','Two lines, heavy, centred. Nothing competes with the headline.'],
+ ['Light, not decoration','Depth comes from a lamp behind the hero and darker edges. No floating shapes.'],
+ ['The real product is the picture','A phone, a cropped screen or a cluster of UI cards, never a stock icon.'],
+ ['Something crosses a boundary','A lifted card, a badge on an edge, a sticker in the words. That overlap is what reads as polished.'],
+ ['One ground per series','Every slide of a carousel shares its background, so it reads as one story.']];
+document.getElementById('laws').innerHTML=L.map(([b,s])=>`<li><b>${b}</b><span>${s}</span></li>`).join('');
+const T=[['quiz_1','Hook','Pill, headline, any hero. Opens every series.'],['how_2','Step','Pill, headline, phone off the bottom, one piece lifted over it.'],
+ ['quiz_2','Choice','A/B/C rows with badges over the edge. Or cropped phone windows.'],['statement','Statement','One huge line, a sticker breaking into it. Coral only.'],
+ ['how_end','End card','Icon, wordmark, tagline, call to action. Closes every carousel.'],['how_1','Hero · cropped window','Only the part of the screen that matters, in a panel.'],
+ ['relate','Hero · receipt','The resibo, for money stories.'],['feature','Hero · card cluster','Real cards stacked and tilted, like Monzo.']];
+document.getElementById('tpls').innerHTML=T.map(([i,b,s])=>`<div class="tp"><img src="img/${i}.webp" alt="${b}" loading="lazy"><b>${b}</b><span>${s}</span></div>`).join('');
+const S=[['Hulaan mo','Quiz · paper · weekly',['quiz_1','quiz_2','quiz_3'],'Isang sabi lang, ilan kaya ang na-log? 🤔\nI-comment ang A, B o C bago ka mag-swipe!'],
+ ['Paano','How-to · coral · when needed',['how_1','how_2','how_3','how_end'],'Alam mo ba na pwede mo nang sabihin lang ang gastos mo? 🎙️\nTatlong hakbang. Link sa bio.'],
+ ['Petsa de peligro','Relatable · ink · weekly',['relate'],'Day 3 pa lang pero petsa de peligro na 🫠\nI-tag ang kasama mo sa Grab at kape.'],
+ ['Statement','Brand · coral · now and then',['statement'],'Hindi mo kailangang mag-English para mag-budget. Sabihin mo lang. 💬'],
+ ['Bago sa Typed','What\'s new · ink · per release',['feature'],'Bago: naiintindihan na ni Typed ang "bukas", "sa Lunes" at "mamayang gabi". 📅\nSubukan mo, tapos sabihin mo sa amin.']];
+document.getElementById('ser').innerHTML=S.map(([n,m,im,c])=>`<article class="ser"><div class="hd"><h3>${n}</h3><span class="meta">${m}</span></div>
+ <div class="car" tabindex="0" aria-label="${n} slides">${im.map(i=>`<img src="img/${i}.webp" alt="${n} ${i}" loading="lazy">`).join('')}</div><div class="cap">${c}</div></article>`).join('');
+const b=document.getElementById('cp');
+b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('code').textContent);b.textContent='Copied'}catch(e){b.textContent='Select the text to copy'}});
+}
+</script>
+</body>
+</html>
