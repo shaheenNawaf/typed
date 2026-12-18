@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:typed/home/spent_today.dart';
+import 'package:typed/home/today_plan.dart';
 import 'package:typed/models/budget.dart';
 import 'package:typed/utils/onboarding.dart';
 import 'package:typed/widgets/finance_dashboard.dart';
@@ -113,18 +115,33 @@ void main() {
     });
   });
 
-  test('onboarding includes workspace how-to guides', () {
-    final data = createOnboardingData();
-    final titles = data.notes.map((note) => note.title).toSet();
+  test('a first day starts with examples that show on Home', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    final data = createOnboardingData(at);
+    final titles = data.notes.map((note) => note.title).toList();
+    // One short guide, not five pages to read.
+    expect(titles, containsAll(['Try these', kHowTypedWorksTitle]));
+    expect(titles, isNot(contains('Using Notes')));
 
-    expect(titles, contains('Welcome to Typed'));
-    expect(titles, contains('Using Notes'));
-    expect(titles, contains('Managing Tasks'));
-    expect(titles, contains('Tracking Finance'));
-    expect(titles, contains('Navigating Typed'));
-    expect(
-      data.notes.firstWhere((note) => note.title == 'Tracking Finance').content,
-      contains('dock'),
-    );
+    final plan = buildTodayPlan(data.notes, at);
+    // Up next in about two hours, for half an hour.
+    expect(plan.focus?.text, 'Hold + and say what’s on your mind');
+    expect(plan.focus?.timeLabel, '11:00 – 11:30 AM');
+    final rest = plan.rest.map((i) => i.text).toList();
+    expect(rest, contains('Swipe me right to finish'));
+    expect(rest, contains('Swipe me left to move me to tomorrow'));
+    final weekend = plan.rest.firstWhere((i) => i.text == 'Plan the weekend');
+    expect(weekend.subtasks, hasLength(2));
+
+    final spent = spentToday(data.notes, at);
+    expect(spent.items.single.label, 'Lunch');
+  });
+
+  test('examples made late at night wait for tomorrow morning', () {
+    final at = DateTime(2026, 12, 10, 23, 10);
+    final starter = createStarterTasks(at);
+    final plan = buildTodayPlan([starter], at);
+    expect(plan.dueToday, isEmpty);
+    expect(plan.tomorrow.map((i) => i.text), contains('Plan the weekend'));
   });
 }

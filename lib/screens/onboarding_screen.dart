@@ -3,12 +3,21 @@ import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
+import '../utils/cutoff.dart';
+import '../utils/finance_utils.dart';
 import '../widgets/brand_mark.dart';
 
 /// Signature for completing the introduction: the finance depth the user
-/// picked and whether to keep the sample finance entries.
+/// picked, whether to keep the examples, and payday with an optional
+/// budget until it (in PHP minor units), so Home's money line works from
+/// the first day.
 typedef OnOnboardingFinish =
-    void Function({required bool includeSamples, required String financeMode});
+    void Function({
+      required bool includeSamples,
+      required String financeMode,
+      PaydaySettings? payday,
+      int? budget,
+    });
 
 /// First-launch introduction: what Typed is, how writing works, and how deep
 /// the finance tracker should go. Shown once (and again from Settings >
@@ -27,13 +36,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _page = 0;
   String _financeMode = 'simple';
   bool _includeSamples = true;
+  PaydaySettings _payday = PaydaySettings.standard;
+  final _budget = TextEditingController();
+
+  static const _paydayChoices = [
+    ('15th & 30th', PaydaySettings([15, 30])),
+    ('10th & 25th', PaydaySettings([10, 25])),
+    ('End of month', PaydaySettings([31])),
+  ];
 
   static const _pageCount = 4;
 
   bool get _isLast => _page == _pageCount - 1;
 
   void _finish() {
-    widget.onFinish(includeSamples: _includeSamples, financeMode: _financeMode);
+    final budget = parseAmountToMinor(_budget.text.trim(), 'PHP');
+    widget.onFinish(
+      includeSamples: _includeSamples,
+      financeMode: _financeMode,
+      payday: _payday,
+      budget: budget != null && budget > 0 ? budget : null,
+    );
   }
 
   void _next() {
@@ -50,6 +73,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _budget.dispose();
     super.dispose();
   }
 
@@ -138,14 +162,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Text(
                 'A quiet workspace for notes, tasks, and money.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: AppType.t15, height: 1.5, color: c.fg),
+                style: TextStyle(
+                  fontSize: AppType.t15,
+                  height: 1.5,
+                  color: c.fg,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Local-first and private — everything stays on this device. '
                 'Export a backup any time from Settings.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: AppType.t13_5, height: 1.5, color: c.muted),
+                style: TextStyle(
+                  fontSize: AppType.t13_5,
+                  height: 1.5,
+                  color: c.muted,
+                ),
               ),
             ],
           ),
@@ -180,7 +212,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Text(
                 'Everything is Markdown under the hood — fast to type, '
                 'clean to read.',
-                style: TextStyle(fontSize: AppType.t13_5, height: 1.5, color: c.muted),
+                style: TextStyle(
+                  fontSize: AppType.t13_5,
+                  height: 1.5,
+                  color: c.muted,
+                ),
               ),
               const SizedBox(height: 24),
               _featureRow(
@@ -247,7 +283,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(fontSize: AppType.t12, height: 1.45, color: c.muted),
+                style: TextStyle(
+                  fontSize: AppType.t12,
+                  height: 1.45,
+                  color: c.muted,
+                ),
               ),
             ],
           ),
@@ -281,7 +321,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Text(
                 'A full finance tracker can feel like a lot. Pick how deep '
                 'yours goes — you can switch anytime on the Finance page.',
-                style: TextStyle(fontSize: AppType.t13_5, height: 1.5, color: c.muted),
+                style: TextStyle(
+                  fontSize: AppType.t13_5,
+                  height: 1.5,
+                  color: c.muted,
+                ),
               ),
               const SizedBox(height: 18),
               _modeCard(
@@ -301,6 +345,59 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 subtitle:
                     'Categories, budgets, trends, currency scopes, and CSV '
                     'export.',
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'When’s payday?',
+                style: TextStyle(
+                  fontSize: AppType.t15,
+                  fontWeight: FontWeight.w600,
+                  color: c.fg,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Home counts down to it and shows what’s left until then.',
+                style: TextStyle(fontSize: AppType.t12, color: c.muted),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (label, days) in _paydayChoices)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _payday.days.join(',') == days.days.join(','),
+                      onSelected: (_) => setState(() => _payday = days),
+                      selectedColor: c.accentDim,
+                      side: BorderSide(color: c.border),
+                      showCheckmark: false,
+                      labelStyle: TextStyle(
+                        fontSize: AppType.t13_5,
+                        color: c.fg,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _budget,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Budget until each payday (optional)',
+                  prefixText: '₱ ',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               InkWell(
@@ -322,7 +419,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Include sample finance entries',
+                              'Start with examples',
                               style: TextStyle(
                                 fontSize: AppType.t13_5,
                                 fontWeight: FontWeight.w500,
@@ -331,8 +428,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'A demo expense and budget to explore with — '
-                              'remove them later in Settings.',
+                              'A few tasks that show the gestures and a '
+                              'sample expense. Clear them from Home anytime.',
                               style: TextStyle(
                                 fontSize: AppType.t12,
                                 height: 1.4,
@@ -376,7 +473,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 6),
               Text(
                 'A quick tour before you start — replay any time from Settings.',
-                style: TextStyle(fontSize: AppType.t13_5, height: 1.5, color: c.muted),
+                style: TextStyle(
+                  fontSize: AppType.t13_5,
+                  height: 1.5,
+                  color: c.muted,
+                ),
               ),
               const SizedBox(height: 24),
               _featureRow(

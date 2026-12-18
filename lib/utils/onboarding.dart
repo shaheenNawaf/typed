@@ -1,7 +1,9 @@
 import '../models/budget.dart';
 import '../models/money_entry.dart';
 import '../models/note.dart';
+import '../voice/when_parser.dart';
 import 'id.dart';
+import 'task_dates.dart';
 
 class OnboardingData {
   final List<Note> notes;
@@ -161,65 +163,96 @@ List<Note> createWorkspaceGuideNotes([DateTime? timestamp]) {
   ];
 }
 
-OnboardingData createOnboardingData() {
-  final now = DateTime.now();
+/// Title of the one short guide a new workspace starts with.
+const String kHowTypedWorksTitle = 'How Typed works';
+
+const String kHowTypedWorksContent =
+    '# How Typed works\n\n'
+    '**Say it.** Hold **+** and talk: "call Mama at 3, spent 180 on lunch". '
+    'Tasks land on Home at their time, spending lands in Finance.\n\n'
+    '**Home is today.** Up next is the next thing with a time. Swipe a task '
+    'right to finish it, left to move it to tomorrow. Tap ⋯ to fold the week.\n\n'
+    '**Steps inside a task.** Indent a checklist line under another and it '
+    'becomes a subtask: `  - [ ] step`.\n\n'
+    '**Money until payday.** Home shows what is left until your next payday. '
+    'Change payday or the budget by tapping the money line.\n\n'
+    '**Write anything.** Tap **+** for a note or a list. Type `/` in a note '
+    'for headings, checklists and more; `[[` links another page.\n\n'
+    '*The examples on Home go away once done, or clear them from Home.*';
+
+/// Id suffix of the example task list a new workspace starts with.
+const String kStarterSuffix = '_starter';
+
+/// The example tasks on a first day, each teaching one gesture, dated
+/// around [now] so they show on Home: one Up next in about two hours, one
+/// any time, one for the evening, one with subtasks.
+Note createStarterTasks(DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
-  final yesterday = today.subtract(const Duration(days: 1));
+  var day = today;
+  var hour = now.hour + 2;
+  if (hour > 22) hour = now.hour + 1;
+  if (hour > 22) {
+    // Too late tonight: the examples wait for tomorrow morning.
+    day = today.add(const Duration(days: 1));
+    hour = 9;
+  }
+  String line(String text, SpokenWhen when) =>
+      '- [ ] ${withTaskDate(text, when)}';
+  final content = [
+    line(
+      'Hold + and say what’s on your mind',
+      SpokenWhen(day, hour: hour, minute: 0, minutes: 30),
+    ),
+    line('Swipe me right to finish', SpokenWhen(day)),
+    line(
+      'Swipe me left to move me to tomorrow',
+      SpokenWhen(day, partOfDay: 'evening'),
+    ),
+    line('Plan the weekend', SpokenWhen(day)),
+    '  - [ ] Tap “2 subtasks” to see the steps',
+    '  - [ ] Tick a step on its own',
+  ].join('\n');
+  return Note(
+    id: '${generateId('n')}$kStarterSuffix',
+    title: 'Try these',
+    content: content,
+    tags: ['todo'],
+    type: 'todo',
+    createdAt: now,
+    updatedAt: now,
+  );
+}
 
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  final dateLabel = '${months[now.month - 1]} ${now.day}';
+OnboardingData createOnboardingData([DateTime? at]) {
+  final now = at ?? DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
 
-  final welcome = Note(
+  final how = Note(
     id: '${generateId('n')}_welcome',
-    title: 'Welcome to Typed',
-    content: kWelcomeContent,
+    title: kHowTypedWorksTitle,
+    content: kHowTypedWorksContent,
     tags: [],
     type: 'text',
-    isPinned: true,
     createdAt: now,
     updatedAt: now,
   );
 
   final sampleFinance = Note(
     id: '${generateId('n')}_finance',
-    title: 'Quick expenses — $dateLabel',
+    title: 'Sample spending',
     content:
-        '# Sample transactions\n\n'
-        'These entries show how finance tracking works. '
-        'Add your own or delete these to start fresh.\n',
+        '# Sample spending\n\n'
+        'An example entry. Clear examples from Home when you log your own.\n',
     tags: ['finance'],
     type: 'expense',
     currency: 'PHP',
     amounts: [
       MoneyEntry(
         id: generateId('m'),
-        amount: 1500000,
-        category: 'Freelance',
-        date: yesterday,
-        note: 'Freelance project payment',
-        type: 'income',
-        currency: 'PHP',
-        isDemo: true,
-      ),
-      MoneyEntry(
-        id: generateId('m'),
         amount: 18000,
         category: 'Food & Drink',
-        date: today,
-        note: 'Morning coffee',
+        date: today.add(Duration(hours: now.hour < 12 ? now.hour : 12)),
+        note: 'Lunch',
         type: 'expense',
         currency: 'PHP',
         isDemo: true,
@@ -230,7 +263,7 @@ OnboardingData createOnboardingData() {
   );
 
   return OnboardingData(
-    notes: [welcome, ...createWorkspaceGuideNotes(now), sampleFinance],
+    notes: [createStarterTasks(now), how, sampleFinance],
     budgets: [
       Budget(
         id: generateId('b'),

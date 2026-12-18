@@ -244,7 +244,7 @@ class SettingsSheet extends StatelessWidget {
               if (onRemoveSamples != null)
                 _Option(
                   icon: Icons.cleaning_services_outlined,
-                  label: 'Remove sample finance data',
+                  label: 'Clear examples',
                   onTap: () {
                     Navigator.pop(context);
                     onRemoveSamples?.call();

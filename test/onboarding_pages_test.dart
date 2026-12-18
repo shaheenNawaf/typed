@@ -21,7 +21,12 @@ void main() {
           extensions: <ThemeExtension<dynamic>>[kPalettes.first.light],
         ),
         home: OnboardingScreen(
-          onFinish: ({required bool includeSamples, required String financeMode}) {
+          onFinish: ({
+            required bool includeSamples,
+            required String financeMode,
+            payday,
+            budget,
+          }) {
             finishCount++;
             capturedIncludeSamples = includeSamples;
             capturedFinanceMode = financeMode;
