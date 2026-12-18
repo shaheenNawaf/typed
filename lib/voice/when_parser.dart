@@ -13,7 +13,22 @@ class SpokenWhen {
   /// clock time.
   final String? partOfDay;
 
-  const SpokenWhen(this.day, {this.hour, this.minute, this.partOfDay});
+  /// How long it takes, in minutes, when an end was said ("2 to 3 pm",
+  /// "for 30 minutes"). Only with a clock time.
+  final int? minutes;
+
+  const SpokenWhen(
+    this.day, {
+    this.hour,
+    this.minute,
+    this.partOfDay,
+    this.minutes,
+  });
+
+  /// When it ends: [at] plus [minutes]; null without a length.
+  DateTime? get end => hour == null || minutes == null
+      ? null
+      : at.add(Duration(minutes: minutes!));
 
   /// When a reminder for it should fire: the clock time if one was said,
   /// else a sensible hour for the part of the day, else 9 AM.
@@ -39,18 +54,26 @@ class SpokenWhen {
       );
 
   /// "Mon, Oct 20", "Mon, Oct 20, 3 PM", "Mon, Oct 20, 3:30 PM",
-  /// "Mon, Oct 20, evening". Absolute on purpose: "tomorrow" in a note
-  /// read next week would mean the wrong day.
+  /// "Mon, Oct 20, 3 PM – 4 PM", "Mon, Oct 20, evening". Absolute on
+  /// purpose: "tomorrow" in a note read next week would mean the wrong day.
   String get label {
     final date =
         '${kWeekdayNamesShort[day.weekday - 1]}, '
         '${monthShort(day.month)} ${day.day}';
+    String clock(int hr, int mn) {
+      final h = hr % 12 == 0 ? 12 : hr % 12;
+      final m = mn == 0 ? '' : ':${mn.toString().padLeft(2, '0')}';
+      return '$h$m ${hr < 12 ? 'AM' : 'PM'}';
+    }
+
     if (hour != null) {
-      final h = hour! % 12 == 0 ? 12 : hour! % 12;
-      final m = (minute ?? 0) == 0
-          ? ''
-          : ':${minute.toString().padLeft(2, '0')}';
-      return '$date, $h$m ${hour! < 12 ? 'AM' : 'PM'}';
+      final start = clock(hour!, minute ?? 0);
+      final e = end;
+      // Only a length that ends the same day is written as a range.
+      if (e != null && e.day == at.day) {
+        return '$date, $start – ${clock(e.hour, e.minute)}';
+      }
+      return '$date, $start';
     }
     if (partOfDay != null) return '$date, $partOfDay';
     return date;
@@ -243,6 +266,7 @@ WhenMatch? _parse(String task, DateTime now) {
   String? part;
   int? hour;
   int? minute;
+  int? minutes;
 
   final d = _dayPattern.firstMatch(text);
   if (d != null) {
@@ -315,7 +339,58 @@ WhenMatch? _parse(String task, DateTime now) {
       part = t.namedGroup('part')!.toLowerCase();
     }
     if (hour != null && hour > 23) hour = null;
-    if (hour != null || part != null) text = _cut(text, t);
+    if (hour != null) {
+      // "2 to 3 pm", "2:30-3 pm": an end right after the time…
+      final after = _rangeEnd.firstMatch(text.substring(t.end));
+      // …or a start right before it ("2-3pm" matched "3pm").
+      final before = t.namedGroup('h') != null
+          ? _rangeStart.firstMatch(text.substring(0, t.start))
+          : null;
+      if (after != null) {
+        final end = _clockAfter(after, hour, minute ?? 0);
+        if (end != null) {
+          minutes = end;
+          text = text.substring(0, t.end) + text.substring(t.end + after.end);
+        }
+      } else if (before != null) {
+        final sh = int.parse(before.group(1)!);
+        final sm = int.tryParse(before.group(2) ?? '') ?? 0;
+        if (sh >= 1 && sh <= 12 && sm < 60) {
+          // Same half of the day as the end, unless that would start after it.
+          var start = (sh % 12) + (hour >= 12 ? 12 : 0);
+          if (start * 60 + sm >= hour * 60 + (minute ?? 0)) start -= 12;
+          if (start >= 0) {
+            final len = hour * 60 + (minute ?? 0) - (start * 60 + sm);
+            if (len > 0 && len <= 12 * 60) {
+              minutes = len;
+              hour = start;
+              minute = sm;
+              text = text.substring(0, before.start) + text.substring(t.start);
+            }
+          }
+        }
+      }
+    }
+    if (hour != null || part != null) {
+      final again = _timePattern.firstMatch(text);
+      text = again == null ? text : _cut(text, again);
+    }
+    if (hour != null && minutes == null) {
+      // "for 30 minutes", "for an hour", "for 1.5 hours".
+      final f = _forLength.firstMatch(text);
+      if (f != null) {
+        final n = f.group(1)!.toLowerCase();
+        final count = n == 'a' || n == 'an' ? 1.0 : double.tryParse(n);
+        final unit = f.group(2)!.toLowerCase();
+        if (count != null && count > 0) {
+          final len = unit.startsWith('h') ? count * 60 : count;
+          if (len >= 5 && len <= 12 * 60) {
+            minutes = len.round();
+            text = _cut(text, f);
+          }
+        }
+      }
+    }
   }
 
   if (day == null && hour == null && part == null) return null;
@@ -345,8 +420,43 @@ WhenMatch? _parse(String task, DateTime now) {
       hour: hour,
       minute: hour == null ? null : minute,
       partOfDay: part,
+      minutes: hour == null ? null : minutes,
     ),
   );
+}
+
+final _rangeEnd = RegExp(
+  r'^\s*(?:-|–|—|to|until|till|hanggang)\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\w:])',
+  caseSensitive: false,
+);
+final _rangeStart = RegExp(
+  r'(?<![\w:])(\d{1,2})(?::(\d{2}))?\s*(?:-|–|to|from)?\s*(?:-|–|to)\s*$',
+  caseSensitive: false,
+);
+final _forLength = RegExp(
+  r'\bfor\s+(an?|\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b',
+  caseSensitive: false,
+);
+
+/// Minutes from [hour]:[minute] to the end [m] said, or null when it is
+/// not a sensible length (0 or past 12 hours).
+int? _clockAfter(RegExpMatch m, int hour, int minute) {
+  final h = int.parse(m.group(1)!);
+  final mm = int.tryParse(m.group(2) ?? '') ?? 0;
+  if (h < 1 || h > 12 || mm > 59) return null;
+  final ap = m.group(3)?.toLowerCase();
+  int endH;
+  if (ap != null) {
+    endH = (h % 12) + (ap.startsWith('p') ? 12 : 0);
+  } else {
+    // No AM/PM: the first time after the start that the clock says it.
+    endH = h % 12;
+    while (endH * 60 + mm <= hour * 60 + minute) {
+      endH += 12;
+    }
+  }
+  final len = endH * 60 + mm - (hour * 60 + minute);
+  return len > 0 && len <= 12 * 60 ? len : null;
 }
 
 String _cut(String text, RegExpMatch m) =>
