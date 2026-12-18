@@ -30,6 +30,10 @@ class TodayItem {
   final SpokenWhen? when;
   final TaskStanding standing;
 
+  /// Indented checklist lines right under this one: its subtasks, done or
+  /// not, in order. They are not tasks of their own on Home.
+  final List<ChecklistItem> subtasks;
+
   const TodayItem({
     required this.note,
     required this.lineIndex,
@@ -37,6 +41,7 @@ class TodayItem {
     required this.text,
     required this.when,
     required this.standing,
+    this.subtasks = const [],
   });
 
   String get key => '${note.id}:$lineIndex';
@@ -64,15 +69,12 @@ class TodayItem {
     };
   }
 
-  /// "2:00 PM", "Evening", or empty when there is no time.
+  /// "2:00 PM", "2:00 – 2:30 PM", "Evening", or empty when there is no
+  /// time.
   String get timeLabel {
     final w = when;
     if (w == null) return '';
-    if (w.hour != null) {
-      final h = w.hour! % 12 == 0 ? 12 : w.hour! % 12;
-      final m = (w.minute ?? 0).toString().padLeft(2, '0');
-      return '$h:$m ${w.hour! < 12 ? 'AM' : 'PM'}';
-    }
+    if (w.hour != null) return clockRange(w);
     final p = w.partOfDay;
     if (p == null) return '';
     return '${p[0].toUpperCase()}${p.substring(1)}';
@@ -133,7 +135,15 @@ TodayPlan buildTodayPlan(List<Note> notes, DateTime now) {
   final undated = <TodayItem>[];
   final tomorrow = <TodayItem>[];
   for (final note in lists) {
-    for (final line in parseChecklist(note.content)) {
+    final checklist = parseChecklist(note.content);
+    // Indented lines belong to the nearest less-indented line above them.
+    final subsOf = checklistSubtasks(note.content, checklist);
+    final isSub = {
+      for (final subs in subsOf.values)
+        for (final sub in subs) sub.lineIndex,
+    };
+    for (final line in checklist) {
+      if (isSub.contains(line.lineIndex)) continue;
       if (line.done || line.text.isEmpty) continue;
       final split = splitTaskDate(line.text, now);
       final when = split.when;
@@ -156,6 +166,7 @@ TodayPlan buildTodayPlan(List<Note> notes, DateTime now) {
         text: text,
         when: when,
         standing: standing,
+        subtasks: subsOf[line.lineIndex] ?? const [],
       );
       switch (standing) {
         case TaskStanding.overdue:

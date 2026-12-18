@@ -33,6 +33,31 @@ List<ChecklistItem> parseChecklist(String content) {
   return items;
 }
 
+/// Subtasks: checklist lines indented two or more spaces (a tab counts as
+/// four) under a less-indented checklist line, keyed by that parent's line
+/// index. Every line that is a subtask is in some list here.
+Map<int, List<ChecklistItem>> checklistSubtasks(
+  String content,
+  List<ChecklistItem> items,
+) {
+  final source = content.split('\n');
+  int indent(int i) => RegExp(
+    r'^[ \t]*',
+  ).firstMatch(source[i])![0]!.replaceAll('\t', '    ').length;
+  final subsOf = <int, List<ChecklistItem>>{};
+  for (var i = 0; i < items.length; i++) {
+    final level = indent(items[i].lineIndex);
+    if (level < 2) continue;
+    for (var j = i - 1; j >= 0; j--) {
+      if (indent(items[j].lineIndex) < level) {
+        (subsOf[items[j].lineIndex] ??= []).add(items[i]);
+        break;
+      }
+    }
+  }
+  return subsOf;
+}
+
 /// True when content has at least one checkbox line. Line-anchored: prose
 /// containing a literal `[ ]` (or a code span teaching the syntax) does NOT
 /// qualify — unlike the old `content.contains('[ ]')` membership rule.

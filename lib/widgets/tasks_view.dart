@@ -51,6 +51,9 @@ class _TasksViewState extends State<TasksView> {
   final _expanded = <String>{};
   final _showDone = <String>{};
 
+  /// Each list's subtasks by parent line, from the last build.
+  var _subsOf = <String, Map<int, List<ChecklistItem>>>{};
+
   /// List order frozen for the life of the view: adding to or ticking in a
   /// list bumps its edit time, and re-sorting then yanked the card out from
   /// under the finger. New lists join at the top; vanished ones drop out.
@@ -71,13 +74,28 @@ class _TasksViewState extends State<TasksView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // Each list's tasks, without its subtasks: those sit under their task
+    // (an indented checklist line, as on Home) and are not counted on their
+    // own.
+    final subsOf = <String, Map<int, List<ChecklistItem>>>{};
     final groups = [
       for (final note in _stable(widget.lists))
-        (
-          note,
-          parseChecklist(note.content).where((i) => i.text.isNotEmpty).toList(),
-        ),
+        () {
+          final all = parseChecklist(
+            note.content,
+          ).where((i) => i.text.isNotEmpty).toList();
+          final subs = subsOf[note.id] = checklistSubtasks(note.content, all);
+          final isSub = {
+            for (final l in subs.values)
+              for (final s in l) s.lineIndex,
+          };
+          return (
+            note,
+            all.where((i) => !isSub.contains(i.lineIndex)).toList(),
+          );
+        }(),
     ];
+    _subsOf = subsOf;
     final active = groups
         .where((g) => g.$2.isEmpty || g.$2.any((i) => !i.done))
         .toList();
@@ -281,11 +299,32 @@ class _TasksViewState extends State<TasksView> {
                         onCommit: () =>
                             widget.onTomorrow!(note, item.lineIndex, item.text),
                       ),
-                child: TaskRow(
-                  done: false,
-                  text: stripInlineMarkdown(item.text),
-                  onToggle: () => widget.onToggle(note, item.lineIndex, true),
-                  onTap: () => widget.onOpenList(note),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TaskRow(
+                      done: false,
+                      text: stripInlineMarkdown(item.text),
+                      onToggle: () =>
+                          widget.onToggle(note, item.lineIndex, true),
+                      onTap: () => widget.onOpenList(note),
+                    ),
+                    // Its subtasks, indented under it, ticked on their own.
+                    for (final sub
+                        in _subsOf[note.id]?[item.lineIndex] ?? const [])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 32),
+                        child: TaskRow(
+                          key: ValueKey('${note.id}:${sub.lineIndex}'),
+                          done: sub.done,
+                          dense: true,
+                          text: stripInlineMarkdown(sub.text),
+                          onToggle: () =>
+                              widget.onToggle(note, sub.lineIndex, !sub.done),
+                          onTap: () => widget.onOpenList(note),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             if (hidden > 0)

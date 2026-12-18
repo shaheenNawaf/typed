@@ -128,6 +128,39 @@ void main() {
     expect(groceries.content, '- [x] Eggs\n- [ ] Bread\n');
   });
 
+  testWidgets('subtasks sit under their task and tick on their own',
+      (tester) async {
+    await pumpTab(tester, notes: [
+      Note(
+        id: 'mia',
+        title: 'Today',
+        content: '- [ ] Pick up Mia\n'
+            '  - [ ] Bring her water bottle\n'
+            '  - [x] Ask about the fee\n'
+            '- [ ] Call the bank\n',
+        tags: ['todo'],
+        type: 'todo',
+        updatedAt: now,
+      ),
+    ]);
+    // Counted as tasks: the two top-level lines only.
+    expect(find.text('2 open · 1 list'), findsOneWidget);
+    expect(find.text('Bring her water bottle'), findsOneWidget);
+    // A done subtask stays under its task, struck through.
+    expect(find.text('Ask about the fee'), findsOneWidget);
+    final mia = tester.getTopLeft(find.text('Pick up Mia'));
+    final sub = tester.getTopLeft(find.text('Bring her water bottle'));
+    expect(sub.dx, greaterThan(mia.dx));
+    expect(sub.dy, greaterThan(mia.dy));
+
+    await tester.tap(find.bySemanticsLabel('Complete Bring her water bottle'));
+    await tester.pump();
+    final saved = await stored(tester, 'mia');
+    expect(saved.content, contains('  - [x] Bring her water bottle'));
+    // The parent stays open.
+    expect(saved.content, contains('- [ ] Pick up Mia'));
+  });
+
   String label(DateTime d, {String time = ''}) {
     const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
