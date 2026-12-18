@@ -141,7 +141,6 @@ class _HomeScreenState extends State<HomeScreen>
   static const _leftoverHiddenKey = 'leftover_dismissed_day_v1';
   int _leftoverHiddenDay = -1;
   bool _showDockHint = false;
-  bool _previewMode = false;
   bool _isLoading = true;
   Object? _loadError;
   Timer? _persistTimer;
@@ -214,7 +213,6 @@ class _HomeScreenState extends State<HomeScreen>
           'financeCurrency': _financeCurrency,
           'financeMode': _financeMode,
           'showEditor': _showEditor,
-          'previewMode': _previewMode,
         }),
       );
     } catch (_) {}
@@ -230,7 +228,6 @@ class _HomeScreenState extends State<HomeScreen>
           notes.any((n) => n.id == noteId && !n.isDeleted && !n.isArchived)) {
         _currentNoteId = noteId;
         _showEditor = data['showEditor'] == true;
-        _previewMode = data['previewMode'] == true;
       }
       final filter = data['filter'] as String?;
       if (filter != null) _activeFilter = filter;
@@ -318,7 +315,6 @@ class _HomeScreenState extends State<HomeScreen>
             _currentTab = 'home';
             _currentNoteId = null;
             _showEditor = false;
-            _previewMode = false;
             _contextPanelOpen = false;
           });
         }
@@ -331,14 +327,7 @@ class _HomeScreenState extends State<HomeScreen>
       _purgeExpiredTrash();
 
       final prefs = await SharedPreferences.getInstance();
-      var onboardingChanged = _appendWelcomeUpdate();
-      if (_retireFinishedStarter()) onboardingChanged = true;
-      // Guides are seeded once and then never resurrected; deleting a guide
-      // used to bring it back on the next launch.
-      if (!(prefs.getBool('onboarded_v1') ?? false) &&
-          _ensureWorkspaceGuides()) {
-        onboardingChanged = true;
-      }
+      final onboardingChanged = _retireFinishedStarter();
       await prefs.setBool('onboarded_v1', true);
       if (onboardingChanged) _persistNow();
 
@@ -1155,34 +1144,6 @@ class _HomeScreenState extends State<HomeScreen>
     return counts;
   }
 
-  bool _appendWelcomeUpdate() {
-    final welcome = notes.cast<Note?>().firstWhere(
-      (note) => note?.id.endsWith('_welcome') == true,
-      orElse: () => null,
-    );
-    if (welcome == null ||
-        welcome.title == kHowTypedWorksTitle ||
-        welcome.content.contains(kWelcomeUpdateMarker)) {
-      return false;
-    }
-    welcome.content = '${welcome.content.trim()}\n\n$kWelcomeUpdateContent';
-    welcome.updatedAt = DateTime.now();
-    return true;
-  }
-
-  bool _ensureWorkspaceGuides() {
-    final existingTitles = notes.map((note) => note.title).toSet();
-    // A workspace started with the one short guide needs none of the old.
-    if (existingTitles.contains(kHowTypedWorksTitle)) return false;
-    final missing = createWorkspaceGuideNotes().where(
-      (guide) => !existingTitles.contains(guide.title),
-    );
-    final additions = missing.toList();
-    if (additions.isEmpty) return false;
-    notes.addAll(additions);
-    return true;
-  }
-
   String _normalizeTag(String tag) =>
       tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
 
@@ -1913,7 +1874,6 @@ class _HomeScreenState extends State<HomeScreen>
       notes = [welcome, ...notes];
       _currentNoteId = welcome.id;
       _showEditor = true;
-      _previewMode = true;
     });
     _storage.save(notes);
     _showSnackBar('Welcome note created');
@@ -2094,7 +2054,6 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _currentNoteId = id;
       _showEditor = true;
-      _previewMode = note.content.isNotEmpty;
       final width = MediaQuery.of(context).size.width;
       if (width >= 1024 && _activeFilter == 'home') {
         // The desktop shell renders the editor only in the three-pane
@@ -2131,7 +2090,6 @@ class _HomeScreenState extends State<HomeScreen>
       _activeFilter = 'notes';
       _currentTab = 'notes';
       _showEditor = true;
-      _previewMode = false;
     });
     _persistNow();
   }
@@ -2360,9 +2318,6 @@ class _HomeScreenState extends State<HomeScreen>
       _activeFilter = 'notes';
       _currentTab = 'notes';
       _showEditor = true;
-      _previewMode = template.type != null && template.type != 'text'
-          ? false
-          : template.content.isNotEmpty;
     });
     _persistNow();
   }
@@ -2577,10 +2532,6 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  void _togglePreview() {
-    setState(() => _previewMode = !_previewMode);
-  }
-
   /// Set when the user closes the context panel; selecting another note
   /// then leaves it closed instead of popping it back open.
   bool _contextPanelDismissed = false;
@@ -2684,14 +2635,6 @@ class _HomeScreenState extends State<HomeScreen>
         icon: Icons.settings_outlined,
         onInvoke: _openSettings,
       ),
-      if (_currentNote != null)
-        CommandPaletteAction(
-          id: 'toggle-preview',
-          label: _previewMode ? 'Edit page' : 'Preview page',
-          description: 'Switch between writing and reading modes',
-          icon: _previewMode ? Icons.edit_outlined : Icons.visibility_outlined,
-          onInvoke: _togglePreview,
-        ),
       ..._noteSearchActions(),
     ];
   }
@@ -3083,10 +3026,6 @@ class _HomeScreenState extends State<HomeScreen>
                                             onContentChange: _updateContent,
                                             onTaskToggled: _countDone,
                                             onImageAdded: _onImageAdded,
-                                            previewMode: _previewMode,
-                                            onTogglePreview: _togglePreview,
-                                            allNotes: notes,
-                                            onOpenNote: _openNoteById,
                                             onTypeChange: _updateType,
                                             onCurrencyChange: _updateCurrency,
                                             onAmountsChange: _updateAmounts,
@@ -3327,49 +3266,6 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                 ),
-                // Preview is a prose concept: lists and ledgers have none.
-                if (_currentNote == null ||
-                    (!isFinanceNote(_currentNote!) &&
-                        _currentNote!.type != 'todo'))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: InkWell(
-                      onTap: _togglePreview,
-                      borderRadius: BorderRadius.circular(AppRadius.chip),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: _previewMode
-                              ? context.colors.accentDim
-                              : context.colors.surface,
-                          border: Border.all(
-                            color: _previewMode
-                                ? context.colors.accent
-                                : context.colors.accent.withAlpha(150),
-                            width: 1.5,
-                          ),
-                          borderRadius: BorderRadius.circular(AppRadius.chip),
-                        ),
-                        child: Text(
-                          _previewMode ? 'Edit' : 'Preview',
-                          style: TextStyle(
-                            fontSize: AppType.t13_5,
-                            letterSpacing: 0.02,
-                            fontWeight: FontWeight.w600,
-                            color: context.colors.accent,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -3380,10 +3276,6 @@ class _HomeScreenState extends State<HomeScreen>
               onContentChange: _updateContent,
               onTaskToggled: _countDone,
               onImageAdded: _onImageAdded,
-              previewMode: _previewMode,
-              onTogglePreview: _togglePreview,
-              allNotes: notes,
-              onOpenNote: _openNoteById,
               onTypeChange: _updateType,
               onCurrencyChange: _updateCurrency,
               onAmountsChange: _updateAmounts,

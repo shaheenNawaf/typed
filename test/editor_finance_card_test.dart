@@ -8,7 +8,7 @@ import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
 import 'package:typed/widgets/editor_toolbar.dart';
-import 'package:typed/widgets/markdown_controller.dart';
+import 'package:typed/widgets/note_body_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +133,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('body renders WYSIWYG: no overlay, syntax hidden off the cursor line',
+  testWidgets('body is plain text: what is typed is what is stored',
       (tester) async {
     final now = DateTime.now();
     await seed(
@@ -151,8 +151,6 @@ void main() {
     await pumpHome(tester, surface: const Size(390, 844));
     await openNote(tester, 'Draft');
 
-    expect(find.byKey(const Key('md-highlight-layer')), findsNothing);
-
     final contentField = find.byWidgetPredicate(
       (w) =>
           w is TextField &&
@@ -163,29 +161,17 @@ void main() {
 
     final ctrl =
         tester.widget<TextField>(contentField).controller!
-            as MarkdownEditingController;
-    // Storage stays pure markdown.
-    expect(ctrl.text, '# Title\n\nSome **bold** text');
+            as NoteBodyController;
+    expect(ctrl.content, '# Title\n\nSome **bold** text');
 
-    final root = ctrl.buildTextSpan(style: null, withComposing: false);
-    final leaves = <TextSpan>[];
-    root.visitChildren((s) {
-      if (s is TextSpan && (s.text ?? '').isNotEmpty) leaves.add(s);
-      return true;
-    });
-    expect(leaves.map((s) => s.text).join(), '# Title\n\nSome **bold** text');
-
-    // Cursor sits on line 2: line 0's '# ' marker is hidden (fontSize 0.1),
-    // the cursor line's '**' markers stay visible (dimmed, full size).
-    final hash = leaves.firstWhere((s) => s.text == '# ');
-    expect(hash.style?.fontSize, 0.1);
-    final stars = leaves.where((s) => s.text == '**').toList();
-    expect(stars, isNotEmpty);
-    for (final s in stars) {
-      expect(s.style?.fontSize, isNot(0.1));
-    }
-    final bold = leaves.firstWhere((s) => s.text == 'bold');
-    expect(bold.style?.fontWeight, FontWeight.w700);
+    // One plain span: no hidden or restyled characters.
+    final root = ctrl.buildTextSpan(
+      context: tester.element(contentField),
+      style: null,
+      withComposing: false,
+    );
+    expect(root.children, isNull);
+    expect(root.text, '# Title\n\nSome **bold** text');
 
     expectNoFlexOverflow(drainExceptions(tester));
   });
@@ -316,7 +302,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('text note still shows body toolbar and Preview chip', (tester) async {
+  testWidgets('text note shows the Task and Image row, and no Preview', (tester) async {
     final now = DateTime.now();
     await seed(
       [
@@ -334,7 +320,8 @@ void main() {
     await openNote(tester, 'Text No Editor');
 
     expect(find.byType(EditorToolbar), findsOneWidget);
-    expect(find.text('Preview'), findsOneWidget);
+    expect(find.byTooltip('Add a task line'), findsOneWidget);
+    expect(find.text('Preview'), findsNothing);
     expectNoFlexOverflow(drainExceptions(tester));
   });
 }

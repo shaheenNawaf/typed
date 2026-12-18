@@ -6,7 +6,6 @@ import 'package:typed/utils/onboarding.dart';
 import 'package:typed/widgets/finance_dashboard.dart';
 import 'package:typed/utils/backup.dart';
 import 'package:typed/utils/id.dart';
-import 'package:typed/utils/slash_commands.dart';
 
 void main() {
   group('generateId', () {
@@ -48,35 +47,6 @@ void main() {
 
     test('wraps fields containing newlines', () {
       expect(csvEscape('line1\nline2'), '"line1\nline2"');
-    });
-  });
-
-  group('slash commands', () {
-    test('detects a slash token at the start of a line', () {
-      final token = activeSlashToken('/h2', 3);
-      expect(token?.start, 0);
-      expect(token?.query, 'h2');
-    });
-
-    test('detects a slash token after whitespace', () {
-      final token = activeSlashToken('Write /todo', 11);
-      expect(token?.query, 'todo');
-    });
-
-    test('rejects slashes inside ordinary words and urls', () {
-      expect(activeSlashToken('https://typed.dev', 8), isNull);
-      expect(activeSlashToken('word/todo', 9), isNull);
-    });
-
-    test('filters commands by aliases', () {
-      final matches = filterSlashCommands('checklist');
-      expect(matches.map((command) => command.id), contains('todo'));
-    });
-
-    test('replaces only the active slash token', () {
-      final text = 'Before /h2 after';
-      final token = activeSlashToken(text, 10)!;
-      expect(replaceSlashToken(text, token, '## '), 'Before ##  after');
     });
   });
 

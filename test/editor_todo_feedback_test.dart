@@ -235,7 +235,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('raw Markdown lives in the ••• menu, not on the page',
+  testWidgets('editing a list as text lives in the ••• menu, not on the page',
       (tester) async {
     await seed([todoNote(content: '- [ ] Buy milk\n')], tab: 'notes');
     await pumpHome(tester, surface: const Size(390, 844));
@@ -245,7 +245,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_horiz).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Edit as Markdown'), findsOneWidget);
+    expect(find.text('Edit as text'), findsOneWidget);
   });
 
   testWidgets('a task note with prose opens in the full editor, nothing hidden',

@@ -4,11 +4,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:markdown/markdown.dart' as md;
 import 'package:path_provider/path_provider.dart';
 import '../utils/category_icon.dart';
 import '../models/money_entry.dart';
@@ -20,19 +18,15 @@ import '../theme/theme_controller.dart';
 import '../utils/date_format.dart';
 import '../utils/finance_utils.dart';
 import '../utils/id.dart';
-import '../utils/image_paths.dart';
 import '../utils/markdown_display.dart';
-import '../utils/markdown_spans.dart';
 import '../utils/note_kind.dart';
-import '../utils/slash_commands.dart';
 import 'editor_toolbar.dart';
 import 'entry_sheet.dart';
 import 'image_picker_sheet.dart';
-import 'markdown_controller.dart';
+import 'note_body_controller.dart';
 import 'voice_memo_sheet.dart';
 import '../utils/notifications.dart';
 import '../voice/transcriber.dart';
-import 'table_picker_sheet.dart';
 import 'land_glow.dart';
 import 'swipe_row.dart';
 import 'task_row.dart';
@@ -46,10 +40,6 @@ class Editor extends StatefulWidget {
   /// Home's "finished today" count sees ticks made inside an open list.
   final ValueChanged<bool>? onTaskToggled;
   final ValueChanged<String> onImageAdded;
-  final bool previewMode;
-  final VoidCallback onTogglePreview;
-  final List<Note> allNotes;
-  final void Function(String noteId) onOpenNote;
   final ValueChanged<String> onTypeChange;
   final ValueChanged<String> onCurrencyChange;
   final ValueChanged<List<MoneyEntry>> onAmountsChange;
@@ -75,10 +65,6 @@ class Editor extends StatefulWidget {
     required this.onContentChange,
     this.onTaskToggled,
     required this.onImageAdded,
-    required this.previewMode,
-    required this.onTogglePreview,
-    required this.allNotes,
-    required this.onOpenNote,
     required this.onTypeChange,
     required this.onCurrencyChange,
     required this.onAmountsChange,
@@ -101,7 +87,7 @@ class Editor extends StatefulWidget {
 
 class _EditorState extends State<Editor> {
   late TextEditingController _titleCtrl;
-  late MarkdownEditingController _contentCtrl;
+  late NoteBodyController _contentCtrl;
   final ScrollController _bodyScroll = ScrollController();
   late TextEditingController _newTagCtrl;
   final FocusNode _titleFocus = FocusNode();
@@ -110,14 +96,9 @@ class _EditorState extends State<Editor> {
   final FocusNode _descFocus = FocusNode();
   late TextEditingController _descCtrl;
   bool _editingDescription = false;
-  bool _sourceMode = false;
   bool _descHover = false;
   bool _addingTag = false;
   final ImagePicker _picker = ImagePicker();
-  List<Note> _linkSuggestions = [];
-  List<SlashCommandDefinition> _slashSuggestions = [];
-  int _slashSelectedIndex = 0;
-  SlashToken? _slashToken;
   final TextRecognizer? _textRecognizer = kIsWeb
       ? null
       : TextRecognizer(script: TextRecognitionScript.latin);
@@ -125,13 +106,10 @@ class _EditorState extends State<Editor> {
 
   /// Done lines in an open list fold under "Completed" until asked for.
   bool _showCompleted = false;
-  bool _rawMode = false;
   final TextEditingController _checklistAddCtrl = TextEditingController();
   final TextEditingController _checklistEditCtrl = TextEditingController();
   final FocusNode _checklistEditFocus = FocusNode();
   final FocusNode _checklistAddFocus = FocusNode();
-  int? _dismissedSlashStart;
-  String? _dismissedSlashText;
 
   double get _horizontalPad {
     return MediaQuery.of(context).size.width >= 1024 ? 32.0 : 20.0;
@@ -172,38 +150,18 @@ class _EditorState extends State<Editor> {
     );
   }
 
-  // Placeholder only: the real palette-derived styles are assigned in
-  // _buildBody before the field paints (Theme.of is unavailable in initState).
-  static const MdSpanStyles _kFallbackMdStyles = MdSpanStyles(
-    base: TextStyle(),
-    syntaxColor: Color(0xFF888888),
-    linkColor: Color(0xFF888888),
-    codeColor: Color(0xFF888888),
-    codeBackground: Color(0x1A888888),
-    quoteColor: Color(0xFF888888),
-    listMarkerColor: Color(0xFF888888),
-    checkboxColor: Color(0xFF888888),
-    checkboxCheckedColor: Color(0xFF888888),
-    monoFontFamily: 'monospace',
-  );
-
   @override
   void initState() {
     super.initState();
     _titleCtrl = TextEditingController(text: widget.note?.title ?? '');
-    _contentCtrl = MarkdownEditingController(
-      text: widget.note?.content ?? '',
-      styles: _kFallbackMdStyles,
-    );
+    _contentCtrl = NoteBodyController(content: widget.note?.content ?? '');
     _newTagCtrl = TextEditingController();
     _descCtrl = TextEditingController(text: widget.note?.content ?? '');
     _lastSyncedContent = widget.note?.content;
-    _contentCtrl.addListener(_onContentChange);
   }
 
   @override
   void dispose() {
-    _contentCtrl.removeListener(_onContentChange);
     _bodyScroll.dispose();
     _titleFocus.dispose();
     _newTagFocus.dispose();
@@ -228,21 +186,14 @@ class _EditorState extends State<Editor> {
     super.didUpdateWidget(oldWidget);
     if (widget.note?.id != oldWidget.note?.id) {
       _titleCtrl.text = widget.note?.title ?? '';
-      _contentCtrl.text = widget.note?.content ?? '';
+      _contentCtrl.content = widget.note?.content ?? '';
       // Per-note transient UI must not bleed into the next note.
       _addingTag = false;
       _editingDescription = false;
       _descCtrl.text = widget.note?.content ?? '';
       _lastSyncedContent = widget.note?.content;
-      _sourceMode = false;
       _newTagCtrl.clear();
       _checklistEditIdx = null;
-      _linkSuggestions = [];
-      _slashSuggestions = [];
-      _slashToken = null;
-      _dismissedSlashStart = null;
-      _rawMode = false;
-      _contentCtrl.rawMode = false;
       return;
     }
     // Same note, but its content changed outside this editor (e.g. a
@@ -261,16 +212,10 @@ class _EditorState extends State<Editor> {
     if (!_titleFocus.hasFocus && _titleCtrl.text != note.title) {
       _titleCtrl.value = TextEditingValue(text: note.title);
     }
-    if (_contentCtrl.text != note.content &&
-        (!_contentFocus.hasFocus || _contentCtrl.text == _lastSyncedContent)) {
-      final offset = _contentCtrl.selection.baseOffset.clamp(
-        0,
-        note.content.length,
-      );
-      _contentCtrl.value = TextEditingValue(
-        text: note.content,
-        selection: TextSelection.collapsed(offset: offset),
-      );
+    if (_contentCtrl.content != note.content &&
+        (!_contentFocus.hasFocus ||
+            _contentCtrl.content == _lastSyncedContent)) {
+      _contentCtrl.content = note.content;
     }
     // The finance description mirrors the same content. It was only filled
     // on note switch, so turning a note into Expense/Income and then typing
@@ -302,274 +247,6 @@ class _EditorState extends State<Editor> {
   int get _wordCount {
     final text = _contentCtrl.text.trim();
     return text.isEmpty ? 0 : text.split(RegExp(r'\s+')).length;
-  }
-
-  void _onContentChange() {
-    if (!mounted) return;
-    _updateSlashSuggestions();
-    _updateLinkSuggestions();
-  }
-
-  void _updateLinkSuggestions() {
-    final text = _contentCtrl.text;
-    final sel = _contentCtrl.selection;
-    if (!sel.isValid || !sel.isCollapsed) {
-      if (_linkSuggestions.isNotEmpty) {
-        setState(() => _linkSuggestions = []);
-      }
-      return;
-    }
-    final cursor = sel.baseOffset;
-    int lastOpen = -1;
-    for (int i = cursor - 2; i >= 0; i--) {
-      if (text[i] == '[' && text[i + 1] == '[') {
-        lastOpen = i;
-        break;
-      }
-      if (text[i] == ']' || text[i] == '\n' || text[i] == '|') {
-        lastOpen = -1;
-        break;
-      }
-    }
-    if (lastOpen == -1) {
-      if (_linkSuggestions.isNotEmpty) {
-        setState(() => _linkSuggestions = []);
-      }
-      return;
-    }
-    final query = text.substring(lastOpen + 2, cursor);
-    if (query.length > 50 || query.contains('\n')) {
-      if (_linkSuggestions.isNotEmpty) {
-        setState(() => _linkSuggestions = []);
-      }
-      return;
-    }
-    final q = query.toLowerCase();
-    final matches = widget.allNotes
-        .where(
-          (n) =>
-              !n.isArchived &&
-              !n.isDeleted &&
-              n.id != widget.note?.id &&
-              n.title.toLowerCase().contains(q),
-        )
-        .take(5)
-        .toList();
-    setState(() => _linkSuggestions = matches);
-  }
-
-  void _updateSlashSuggestions() {
-    final selection = _contentCtrl.selection;
-    final note = widget.note;
-    if (widget.previewMode ||
-        note == null ||
-        isFinanceNote(note) ||
-        !selection.isValid ||
-        !selection.isCollapsed) {
-      if (_slashSuggestions.isNotEmpty || _slashToken != null) {
-        setState(() {
-          _slashSuggestions = [];
-          _slashToken = null;
-        });
-      }
-      return;
-    }
-
-    final token = activeSlashToken(_contentCtrl.text, selection.baseOffset);
-    if (token == null) {
-      if (_slashSuggestions.isNotEmpty || _slashToken != null) {
-        setState(() {
-          _slashSuggestions = [];
-          _slashToken = null;
-        });
-      }
-      return;
-    }
-    // Sticky dismissal: while the exact token that was escaped is still on
-    // screen, keep the menu hidden instead of popping it back up on the
-    // next keystroke.
-    if (token.start == _dismissedSlashStart &&
-        _dismissedSlashText != null &&
-        '/${token.query}'.startsWith(_dismissedSlashText!)) {
-      if (_slashSuggestions.isNotEmpty) {
-        setState(() => _slashSuggestions = []);
-      }
-      _slashToken = token;
-      return;
-    }
-    _dismissedSlashStart = null;
-    _dismissedSlashText = null;
-
-    final matches = filterSlashCommands(token.query);
-    setState(() {
-      _slashToken = token;
-      _slashSuggestions = matches;
-      _slashSelectedIndex = 0;
-    });
-  }
-
-  KeyEventResult _handleEditorKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || _slashSuggestions.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      setState(() {
-        _slashSelectedIndex =
-            (_slashSelectedIndex + 1) % _slashSuggestions.length;
-      });
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      setState(() {
-        _slashSelectedIndex =
-            (_slashSelectedIndex - 1 + _slashSuggestions.length) %
-            _slashSuggestions.length;
-      });
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.enter ||
-        event.logicalKey == LogicalKeyboardKey.tab) {
-      _insertSlashCommand(_slashSuggestions[_slashSelectedIndex]);
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      setState(() {
-        _dismissedSlashStart = _slashToken?.start;
-        _dismissedSlashText = _slashToken == null
-            ? null
-            : '/${_slashToken!.query}';
-        _slashSuggestions = [];
-        _slashToken = null;
-      });
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  void _insertSlashCommand(SlashCommandDefinition command) {
-    final token = _slashToken;
-    if (token == null) return;
-    final replacement = command.insertion;
-    final newText = replaceSlashToken(_contentCtrl.text, token, replacement);
-    _contentCtrl.text = newText;
-    final offset = token.start + replacement.length;
-    _contentCtrl.selection = TextSelection.collapsed(offset: offset);
-    _syncContent();
-    setState(() {
-      _slashSuggestions = [];
-      _slashToken = null;
-    });
-    if (command.id == 'table') {
-      TablePickerSheet.show(
-        context,
-        onInsert: (rows, cols, align) => _insertTable(rows, cols, align),
-      );
-    } else {
-      _contentFocus.requestFocus();
-    }
-  }
-
-  void _insertLink(Note note) {
-    final text = _contentCtrl.text;
-    final cursor = _contentCtrl.selection.baseOffset;
-    int lastOpen = -1;
-    for (int i = cursor - 2; i >= 0; i--) {
-      if (text[i] == '[' && text[i + 1] == '[') {
-        lastOpen = i;
-        break;
-      }
-    }
-    if (lastOpen == -1) return;
-    final before = text.substring(0, lastOpen);
-    final after = text.substring(cursor);
-    // ponytail: id-encoded link so renames don't break it.
-    // Syntax: [[id|title]] — rendered as [title](#note:id) in preview.
-    final insertion = '[[${note.id}|${note.title}]]';
-    final newText = '$before$insertion$after';
-    _contentCtrl.text = newText;
-    _contentCtrl.selection = TextSelection.collapsed(
-      offset: before.length + insertion.length,
-    );
-    _syncContent();
-    setState(() => _linkSuggestions = []);
-  }
-
-  String _renderedContent() {
-    final text = _contentCtrl.text;
-    final byTitle = <String, String>{
-      for (final n in widget.allNotes) n.title: n.id,
-    };
-    // First pass: resolve [[id|title]] (new syntax)
-    var rendered = text.replaceAllMapped(
-      RegExp(r'\[\[([^\]\n|]+)\|([^\]\n]+)\]\]'),
-      (m) {
-        final id = m.group(1)?.trim() ?? '';
-        final title = m.group(2)?.trim() ?? '';
-        return '[$title](#note:$id)';
-      },
-    );
-    // Second pass: resolve [[title]] (old syntax, backward compat)
-    rendered = rendered.replaceAllMapped(RegExp(r'\[\[([^\]\n|]+)\]\]'), (m) {
-      final title = m.group(1)?.trim() ?? '';
-      final id = byTitle[title];
-      if (id == null) return m.group(0) ?? '';
-      return '[$title](#note:$id)';
-    });
-    final note = widget.note;
-    if (note != null && note.type != 'text' && note.amounts.isNotEmpty) {
-      rendered = '$rendered\n\n${_entriesMarkdown(note)}';
-    }
-    return rendered;
-  }
-
-  String _entriesMarkdown(Note note) {
-    final header = note.type == 'income' ? '## Income' : '## Expenses';
-    final sorted = note.amounts.toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-
-    final currencies = sorted.map((e) => e.currency ?? note.currency).toSet();
-    final mixed = currencies.length > 1;
-
-    final rows = StringBuffer();
-    if (mixed) {
-      rows.write(
-        '| Date | Category | Currency | Amount |\n| --- | --- | --- | --- |\n',
-      );
-    } else {
-      rows.write('| Date | Category | Amount |\n| --- | --- | --- |\n');
-    }
-
-    final totals = <String?, int>{};
-    for (final e in sorted) {
-      final cur = e.currency ?? note.currency;
-      final sym = currencySymbol(cur);
-      if (mixed) {
-        rows.writeln(
-          '| ${shortDate(e.date)} | ${e.category} | $cur | $sym${formatMinor(e.amount, cur)} |',
-        );
-      } else {
-        rows.writeln(
-          '| ${shortDate(e.date)} | ${e.category} | $sym${formatMinor(e.amount, cur)} |',
-        );
-      }
-      totals[cur] = (totals[cur] ?? 0) + e.amount;
-    }
-
-    if (mixed) {
-      for (final t in totals.entries) {
-        rows.writeln(
-          '| **Total (${t.key})** | | | **${currencySymbol(t.key)}${formatMinor(t.value, t.key)}** |',
-        );
-      }
-    } else {
-      final total = totals.values.fold<int>(0, (a, b) => a + b);
-      final cur = note.currency;
-      rows.write(
-        '| **Total** | | **${currencySymbol(cur)}${formatMinor(total, cur)}** |',
-      );
-    }
-
-    return '$header\n\n$rows';
   }
 
   void _setType(String type) {
@@ -632,109 +309,6 @@ class _EditorState extends State<Editor> {
     );
   }
 
-  /// A fresh controller reports an invalid selection (offset -1); inserting
-  /// via the toolbar before ever focusing the body would crash substring.
-  TextSelection get _bodySelection {
-    final sel = _contentCtrl.selection;
-    return sel.isValid && sel.start >= 0 && sel.end >= 0
-        ? sel
-        : TextSelection.collapsed(offset: _contentCtrl.text.length);
-  }
-
-  void _insertMD(String pattern) {
-    if (_isFinanceNote) return;
-    final parts = pattern.split('|');
-    final before = parts[0];
-    final after = parts.length > 1 ? parts[1] : '';
-    final selStart = _bodySelection.start;
-    final selEnd = _bodySelection.end;
-    final sel = _contentCtrl.text.substring(selStart, selEnd);
-
-    final newText =
-        _contentCtrl.text.substring(0, selStart) +
-        before +
-        sel +
-        after +
-        _contentCtrl.text.substring(selEnd);
-    _contentCtrl.text = newText;
-    _contentCtrl.selection = TextSelection.collapsed(
-      offset: selStart + before.length,
-    );
-    _syncContent();
-  }
-
-  void _insertLine(String prefix) {
-    if (_isFinanceNote) return;
-    final selStart = _bodySelection.start;
-    final lastNewline = _contentCtrl.text.lastIndexOf('\n', selStart - 1);
-    final lineStart = lastNewline + 1;
-
-    final newText =
-        _contentCtrl.text.substring(0, lineStart) +
-        prefix +
-        _contentCtrl.text.substring(lineStart);
-    _contentCtrl.text = newText;
-    _contentCtrl.selection = TextSelection.collapsed(
-      offset: lineStart + prefix.length,
-    );
-    _syncContent();
-  }
-
-  String _tableSep(TableAlign a) {
-    switch (a) {
-      case TableAlign.left:
-        return ':---';
-      case TableAlign.center:
-        return ':---:';
-      case TableAlign.right:
-        return '---:';
-    }
-  }
-
-  void _insertTable(int rows, int cols, TableAlign align) {
-    if (_isFinanceNote) return;
-    final widths = List.generate(cols, (i) => 'Col ${i + 1}'.length);
-    for (var i = 0; i < cols; i++) {
-      if (widths[i] < 5) widths[i] = 5;
-    }
-    final sepTemplate = _tableSep(align);
-    String pad(String s, int w) {
-      if (s.length >= w) return s;
-      final pad = w - s.length;
-      return s + (' ' * pad);
-    }
-
-    final headerCells = List.generate(
-      cols,
-      (i) => pad('Col ${i + 1}', widths[i]),
-    ).join(' | ');
-    final sepCells = List.generate(
-      cols,
-      (i) => sepTemplate.padRight(widths[i]),
-    ).join(' | ');
-    final bodyCells = List.generate(rows, (_) {
-      final cells = List.generate(
-        cols,
-        (i) => ' '.padRight(widths[i]),
-      ).join(' | ');
-      return '| $cells |';
-    }).join('\n');
-
-    final table = '\n| $headerCells |\n| $sepCells |\n$bodyCells\n';
-    final cur = _contentCtrl.text;
-    final needsLeadingNewline = cur.isNotEmpty && !cur.endsWith('\n');
-    final insertion = needsLeadingNewline ? '\n$table' : table;
-
-    final selStart = _bodySelection.start;
-    final newText =
-        cur.substring(0, selStart) + insertion + cur.substring(selStart);
-    _contentCtrl.text = newText;
-    _contentCtrl.selection = TextSelection.collapsed(
-      offset: selStart + insertion.length,
-    );
-    _syncContent();
-  }
-
   /// Voice into the open note: a list gets tasks (with reminders), a note
   /// gets the words at the end.
   Future<void> _dictate() async {
@@ -785,12 +359,12 @@ class _EditorState extends State<Editor> {
   }
 
   void _syncContent() {
-    // Rebuild so the word count and live preview refresh after programmatic
-    // edits (toolbar, slash commands), which fire the controller listener
-    // but not a widget rebuild.
+    // Rebuild so the word count and attachments refresh after programmatic
+    // edits (toolbar, images, dictation), which change the controller but
+    // not the widget.
     if (mounted) setState(() {});
     widget.onTitleChange(_titleCtrl.text);
-    final content = _isFinanceNote ? _descCtrl.text : _contentCtrl.text;
+    final content = _isFinanceNote ? _descCtrl.text : _contentCtrl.content;
     _lastSyncedContent = content;
     widget.onContentChange(content);
   }
@@ -850,16 +424,9 @@ class _EditorState extends State<Editor> {
           : 'jpeg';
       final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
       final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
-      final prefix =
-          _contentCtrl.text.isEmpty || _contentCtrl.text.endsWith('\n\n')
-          ? ''
-          : '\n\n';
-      _contentCtrl.text = '${_contentCtrl.text}$prefix![image]($dataUri)\n';
-      _contentCtrl.selection = TextSelection.collapsed(
-        offset: _contentCtrl.text.length,
-      );
+      _contentCtrl.addImage(dataUri);
       _syncContent();
-      // Do NOT add the data URI to imagePaths: the markdown above already
+      // Do NOT add the data URI to imagePaths: the image line already
       // carries the full base64, and duplicating it doubles storage cost.
       return;
     }
@@ -875,16 +442,8 @@ class _EditorState extends State<Editor> {
     final dest = File('${imagesDir.path}/$imageId.$ext');
     await File(picked.path).copy(dest.path);
 
-    // Insert image markdown at the end of the content
-    final prefix =
-        _contentCtrl.text.isEmpty || _contentCtrl.text.endsWith('\n\n')
-        ? ''
-        : '\n\n';
-    final imageMarkdown = '$prefix![image](${dest.path})\n';
-    _contentCtrl.text = _contentCtrl.text + imageMarkdown;
-    _contentCtrl.selection = TextSelection.collapsed(
-      offset: _contentCtrl.text.length,
-    );
+    // Attached at the end of the note, shown under the text.
+    _contentCtrl.addImage(dest.path);
     _syncContent();
     widget.onImageAdded(dest.path);
 
@@ -921,9 +480,11 @@ class _EditorState extends State<Editor> {
                   // Do not splice the scanned text into a different note if
                   // the user switched while the snackbar was up.
                   if (!mounted || widget.note?.id != sourceNoteId) return;
-                  final quoted = appendable.map((l) => '> $l').join('\n');
-                  final addition = '\n$quoted\n';
-                  _contentCtrl.text = _contentCtrl.text + addition;
+                  final current = _contentCtrl.text.trimRight();
+                  final scanned = appendable.join('\n');
+                  _contentCtrl.text = current.isEmpty
+                      ? '$scanned\n'
+                      : '$current\n\n$scanned\n';
                   _contentCtrl.selection = TextSelection.collapsed(
                     offset: _contentCtrl.text.length,
                   );
@@ -968,14 +529,6 @@ class _EditorState extends State<Editor> {
 
     return CallbackShortcuts(
       bindings: {
-        SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
-            _insertMD('**|**'),
-        SingleActivator(LogicalKeyboardKey.keyB, meta: true): () =>
-            _insertMD('**|**'),
-        SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
-            _insertMD('*|*'),
-        SingleActivator(LogicalKeyboardKey.keyI, meta: true): () =>
-            _insertMD('*|*'),
         SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
           _syncContent();
           widget.onSaveNow?.call();
@@ -992,34 +545,19 @@ class _EditorState extends State<Editor> {
             _buildTitleBar(),
             if (_isFinanceNote) ...[
               _buildTagBar(),
-              if (_sourceMode)
-                _buildFinanceSource()
-              else
-                _buildFinanceContent(),
+              _buildFinanceContent(),
             ] else ...[
               if (widget.note != null) _buildTagBar(),
               Expanded(
                 child: _isChecklistNote ? _buildChecklistPanel() : _buildBody(),
               ),
-              // The Markdown toolbar (formatting, word count, preview) is for
-              // prose; a list has nothing for it to do.
+              // The toolbar (task line, image, word count) is for prose; a
+              // list has nothing for it to do.
               if (!_isChecklistNote)
                 EditorToolbar(
-                  onInsertMD: (p) => _insertMD(p),
-                  onInsertLine: (p) => _insertLine(p),
-                  onInsertTable: (rows, cols, align) =>
-                      _insertTable(rows, cols, align),
-                  previewMode: widget.previewMode,
-                  onTogglePreview: widget.onTogglePreview,
-                  wordCount: _wordCount,
+                  onAddTask: _insertTaskLine,
                   onImagePick: _openImagePicker,
-                  rawMode: _rawMode,
-                  onToggleRaw: () {
-                    setState(() {
-                      _rawMode = !_rawMode;
-                      _contentCtrl.rawMode = _rawMode;
-                    });
-                  },
+                  wordCount: _wordCount,
                 ),
             ],
           ],
@@ -1108,8 +646,6 @@ class _EditorState extends State<Editor> {
                     widget.onTogglePin?.call(note);
                   case 'archive':
                     widget.onArchive?.call(note);
-                  case 'source':
-                    setState(() => _sourceMode = !_sourceMode);
                   case 'raw':
                     _showRawDialog();
                   case 'delete':
@@ -1175,24 +711,9 @@ class _EditorState extends State<Editor> {
                       value: 'raw',
                       child: Row(
                         children: [
-                          Icon(Icons.code, size: 18),
+                          Icon(Icons.notes_rounded, size: 18),
                           SizedBox(width: 8),
-                          Text('Edit as Markdown'),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                if (isFinance) {
-                  items.add(const PopupMenuDivider());
-                  items.add(
-                    PopupMenuItem(
-                      value: 'source',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.code, size: 18),
-                          const SizedBox(width: 8),
-                          Text(_sourceMode ? 'View structured' : 'View source'),
+                          Text('Edit as text'),
                         ],
                       ),
                     ),
@@ -1500,67 +1021,11 @@ class _EditorState extends State<Editor> {
     );
   }
 
-  /// True when stored prose uses block-level markdown that a plain-text
-  /// description field cannot round-trip without losing formatting.
-  bool _proseIsRich(String prose) {
-    for (final raw in prose.split('\n')) {
-      final line = raw.trim();
-      if (line.isEmpty) continue;
-      if (line.startsWith('#')) return true;
-      if (RegExp(r'^([-*+]|\d+\.)\s').hasMatch(line)) return true;
-      if (line.contains('|')) return true;
-      if (line.contains('![')) return true;
-      if (line.startsWith('>')) return true;
-      if (line.startsWith('```')) return true;
-    }
-    return false;
-  }
-
   Widget _buildFinanceDescription() {
     final note = widget.note;
     if (note == null) return const SizedBox.shrink();
     final c = context.colors;
     final prose = note.content;
-
-    if (prose.trim().isNotEmpty && _proseIsRich(prose)) {
-      final lines = plainProse(prose);
-      return Semantics(
-        label: 'Formatted description, read only',
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (lines.isNotEmpty) ...[
-                Text(
-                  lines,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.t13_5,
-                    color: c.muted,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: 6),
-              ],
-              Row(
-                children: [
-                  Icon(Icons.info_outline, size: 13, color: c.muted),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'This note has formatted text. Open source to edit.',
-                      style: TextStyle(fontSize: AppType.t11, color: c.muted),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
     if (prose.trim().isEmpty && !_editingDescription) {
       return Padding(
@@ -1619,77 +1084,6 @@ class _EditorState extends State<Editor> {
         decoration: InputDecoration.collapsed(
           hintText: 'Add a description',
           hintStyle: TextStyle(fontSize: AppType.t13_5, color: c.muted),
-        ),
-      ),
-    );
-  }
-
-  /// Escape hatch for finance notes whose prose is rich markdown: shows
-  /// `note.content` verbatim in a monospace field. Entries are structured data
-  /// and are deliberately absent — the derived markdown table is one-way, so
-  /// exposing it here would discard edits.
-  Widget _buildFinanceSource() {
-    final c = context.colors;
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.code, size: 13, color: c.muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Raw markdown. Transactions are edited structurally.',
-                    style: TextStyle(fontSize: AppType.t11, color: c.muted),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _sourceMode = false),
-                  child: Text(
-                    'View structured',
-                    style: TextStyle(
-                      fontSize: AppType.t12,
-                      color: c.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: c.listBg,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(color: c.border),
-                ),
-                child: TextField(
-                  controller: _descCtrl,
-                  maxLines: null,
-                  minLines: null,
-                  expands: true,
-                  textAlignVertical: TextAlignVertical.top,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  spellCheckConfiguration:
-                      const SpellCheckConfiguration.disabled(),
-                  onChanged: (_) => _syncContent(),
-                  style: TextStyle(
-                    fontFamily: c.monoFontFamily,
-                    fontSize: AppType.t12,
-                    color: c.fg,
-                    height: 1.5,
-                  ),
-                  decoration: const InputDecoration.collapsed(hintText: ''),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -2086,7 +1480,7 @@ class _EditorState extends State<Editor> {
   void _addItem(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    // Content edited as raw Markdown may not end in a newline; appending
+    // Content edited as text may not end in a newline; appending
     // straight on glued the new item to the last line ("- [ ] a- [ ] b").
     final current = _contentCtrl.text;
     final sep = current.isEmpty || current.endsWith('\n') ? '' : '\n';
@@ -2292,7 +1686,7 @@ class _EditorState extends State<Editor> {
           borderRadius: BorderRadius.circular(AppRadius.panel),
         ),
         title: Text(
-          'Raw markdown',
+          'Edit as text',
           style: TextStyle(
             fontSize: AppType.t13_5,
             fontWeight: FontWeight.w600,
@@ -2500,116 +1894,26 @@ class _EditorState extends State<Editor> {
 
   Widget _buildBody() {
     final horizontalPad = _horizontalPad;
-    if (widget.previewMode) {
-      // Top-aligned: Center floated a short page to the middle of the
-      // pane, leaving a band of empty space under the title.
-      return Align(
-        alignment: Alignment.topCenter,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 640),
+    final c = context.colors;
+    final bodyStyle = _editorFont(
+      fontSize: AppType.t15,
+      fontWeight: FontWeight.w400,
+      color: c.fg,
+      height: 1.6,
+    );
+    // One plain column, 640 wide at most, lined up with the title: the
+    // text, then the note's images. No overlays or styled spans, so nothing
+    // shifts while typing.
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 640 + horizontalPad * 2),
+        child: Padding(
           padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 0),
-          child: SingleChildScrollView(
-            child: MarkdownBody(
-              data: _renderedContent(),
-              selectable: true,
-              styleSheet: _buildMarkdownStyle(context.colors, _editorFont),
-              onTapLink: (text, href, title) {
-                if (href != null && href.startsWith('#note:')) {
-                  widget.onOpenNote(href.substring(6));
-                }
-              },
-              builders: {
-                'pre': _CodeBlockBuilder(
-                  context.colors.sidebarFg,
-                  context.colors.monoFontFamily,
-                ),
-              },
-              sizedImageBuilder: (config) {
-                final path = kIsWeb
-                    ? config.uri.toString()
-                    : resolveImagePath(
-                        config.uri,
-                        windows: !kIsWeb && Platform.isWindows,
-                      );
-                if (kIsWeb && path.startsWith('data:image/')) {
-                  final comma = path.indexOf(',');
-                  if (comma > 0) {
-                    try {
-                      final bytes = base64Decode(path.substring(comma + 1));
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                          child: Image.memory(
-                            Uint8List.fromList(bytes),
-                            fit: BoxFit.contain,
-                            width: config.width ?? double.infinity,
-                            errorBuilder: (_, __, ___) =>
-                                _brokenImage(config.alt),
-                          ),
-                        ),
-                      );
-                    } catch (_) {
-                      return _brokenImage(config.alt);
-                    }
-                  }
-                }
-                if (!kIsWeb && File(path).existsSync()) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      child: Image.file(
-                        File(path),
-                        fit: BoxFit.contain,
-                        width: config.width ?? double.infinity,
-                        cacheWidth: 1600,
-                        errorBuilder: (_, __, ___) => _brokenImage(config.alt),
-                      ),
-                    ),
-                  );
-                }
-                return _brokenImage(config.alt);
-              },
-            ),
-          ),
-        ),
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const maxBodyWidth = 640.0;
-        final available = constraints.maxWidth - horizontalPad * 2;
-        final bodyWidth = available > maxBodyWidth ? maxBodyWidth : available;
-        final leftPad = (constraints.maxWidth - bodyWidth) / 2;
-        final bodyStyle = _editorFont(
-          fontSize: AppType.t15,
-          fontWeight: FontWeight.w400,
-          color: context.colors.fg,
-          height: 1.6,
-        );
-        _contentCtrl.styles = MdSpanStyles(
-          base: bodyStyle,
-          syntaxColor: context.colors.muted.withAlpha(150),
-          linkColor: context.colors.accent,
-          codeColor: context.colors.fg,
-          codeBackground: context.colors.muted.withAlpha(26),
-          quoteColor: context.colors.muted,
-          listMarkerColor: context.colors.muted,
-          checkboxColor: context.colors.muted,
-          checkboxCheckedColor: context.colors.accent,
-          monoFontFamily: 'monospace',
-        );
-        return Stack(
-          children: [
-            SizedBox.expand(),
-            Positioned(
-              left: leftPad,
-              right: leftPad,
-              top: 16,
-              bottom: 16,
-              child: Focus(
-                onKeyEvent: _handleEditorKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
                 child: TextField(
                   focusNode: _contentFocus,
                   controller: _contentCtrl,
@@ -2617,178 +1921,171 @@ class _EditorState extends State<Editor> {
                   onChanged: (_) => _syncContent(),
                   maxLines: null,
                   expands: true,
-                  cursorColor: context.colors.fg,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  textAlignVertical: TextAlignVertical.top,
+                  cursorColor: c.fg,
                   style: bodyStyle,
                   decoration: InputDecoration(
-                    hintText:
-                        'Start writing…\n\n'
-                        'Type / for blocks, #tag to categorize, '
-                        '[[ to link a note.',
-                    hintStyle: TextStyle(color: context.colors.muted),
+                    hintText: 'Start writing…',
+                    hintStyle: bodyStyle.copyWith(color: c.muted),
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: const EdgeInsets.only(bottom: 16),
                   ),
                 ),
               ),
+              if (_contentCtrl.images.isNotEmpty) _buildAttachments(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The note's images as a row of thumbnails under the text. Tap one to
+  /// see it whole, or to remove it.
+  Widget _buildAttachments() {
+    final sources = [
+      for (final line in _contentCtrl.images) imageSource(line) ?? '',
+    ];
+    return SizedBox(
+      height: 88,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 12),
+        itemCount: sources.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, i) => Semantics(
+          button: true,
+          label: 'Image ${i + 1} of ${sources.length}',
+          child: GestureDetector(
+            onTap: () => _openImage(i, sources[i]),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              child: SizedBox(
+                width: 76,
+                height: 76,
+                child: _noteImage(sources[i], fit: BoxFit.cover, cacheWidth: 228),
+              ),
             ),
-            if (_slashSuggestions.isNotEmpty)
-              Positioned(
-                left: leftPad,
-                right: leftPad,
-                top: 16,
-                child: _buildSlashSuggestions(),
-              ),
-            if (_slashSuggestions.isEmpty && _linkSuggestions.isNotEmpty)
-              Positioned(
-                left: leftPad,
-                right: leftPad,
-                top: 16,
-                child: _buildLinkSuggestions(),
-              ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A stored image: a web data URI or a file on this device.
+  Widget _noteImage(String src, {BoxFit fit = BoxFit.contain, int? cacheWidth}) {
+    Widget broken() => ColoredBox(
+      color: context.colors.listBg,
+      child: Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: context.colors.muted,
+          size: 20,
+        ),
+      ),
+    );
+    if (src.startsWith('data:image/')) {
+      final comma = src.indexOf(',');
+      try {
+        return Image.memory(
+          base64Decode(src.substring(comma + 1)),
+          fit: fit,
+          cacheWidth: cacheWidth,
+          errorBuilder: (_, __, ___) => broken(),
         );
-      },
+      } catch (_) {
+        return broken();
+      }
+    }
+    if (kIsWeb) return broken();
+    final path = src.startsWith('file://') ? Uri.parse(src).toFilePath() : src;
+    final file = File(path);
+    if (!file.existsSync()) return broken();
+    return Image.file(
+      file,
+      fit: fit,
+      cacheWidth: cacheWidth,
+      errorBuilder: (_, __, ___) => broken(),
     );
   }
 
-  Widget _buildSlashSuggestions() {
+  Future<void> _openImage(int index, String src) async {
     final c = context.colors;
-    return Material(
-      elevation: 6,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: c.border),
-        ),
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => Dialog(
+        backgroundColor: c.surface,
+        insetPadding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: _slashSuggestions.asMap().entries.map((entry) {
-            final index = entry.key;
-            final command = entry.value;
-            final selected = index == _slashSelectedIndex;
-            return InkWell(
-              onTap: () => _insertSlashCommand(command),
-              child: Container(
-                color: selected ? c.accentDim : Colors.transparent,
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.s8,
-                  horizontal: 12,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.panel),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      command.icon,
-                      size: 16,
-                      color: selected ? c.accent : c.muted,
-                    ),
-                    const SizedBox(width: AppSpacing.s8),
-                    Expanded(
-                      child: Text(
-                        command.label,
-                        style: TextStyle(
-                          color: c.fg,
-                          fontSize: AppType.t13_5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      command.description,
-                      style: TextStyle(color: c.muted, fontSize: AppType.t11),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLinkSuggestions() {
-    return Material(
-      elevation: 6,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: context.colors.border),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: _linkSuggestions
-              .map(
-                (n) => InkWell(
-                  onTap: () => _insertLink(n),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.article_outlined,
-                          size: 14,
-                          color: context.colors.muted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            n.title,
-                            style: TextStyle(
-                              fontSize: AppType.t13_5,
-                              color: context.colors.fg,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _brokenImage(String? alt) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: context.colors.listBg,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: context.colors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.broken_image_outlined,
-            color: context.colors.muted,
-            size: 20,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              alt ?? 'Image not found',
-              style: TextStyle(
-                color: context.colors.muted,
-                fontSize: AppType.t13_5,
-                fontStyle: FontStyle.italic,
+                child: InteractiveViewer(child: _noteImage(src, cacheWidth: 1600)),
               ),
             ),
-          ),
-        ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: Text('Remove', style: TextStyle(color: c.destructive)),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: Text('Close', style: TextStyle(color: c.fg)),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
+    if (remove != true || !mounted) return;
+    final line = _contentCtrl.images[index];
+    _contentCtrl.removeImage(index);
+    _syncContent();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Image removed'),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            _contentCtrl.images.insert(
+              index.clamp(0, _contentCtrl.images.length),
+              line,
+            );
+            _syncContent();
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Starts a task line (`- [ ] `) where the caret is: on its own line, so
+  /// Home and Tasks pick it up.
+  void _insertTaskLine() {
+    final text = _contentCtrl.text;
+    final sel = _contentCtrl.selection;
+    final at = sel.isValid && sel.start >= 0 ? sel.start : text.length;
+    final lineStart = at == 0 ? 0 : text.lastIndexOf('\n', at - 1) + 1;
+    final onEmptyLine = text.substring(lineStart, at).trim().isEmpty;
+    final insert = onEmptyLine ? '- [ ] ' : '\n- [ ] ';
+    final from = onEmptyLine ? lineStart : at;
+    _contentCtrl.value = TextEditingValue(
+      text: text.substring(0, from) + insert + text.substring(at),
+      selection: TextSelection.collapsed(offset: from + insert.length),
+    );
+    _syncContent();
+    _contentFocus.requestFocus();
   }
 
   Widget _emptyState() {
@@ -2833,94 +2130,6 @@ class _ChecklistItem {
   final bool checked;
   final String text;
   const _ChecklistItem(this.lineIndex, this.checked, this.text);
-}
-
-class _CodeBlockBuilder extends MarkdownElementBuilder {
-  final Color codeColor;
-  final String fontFamily;
-  _CodeBlockBuilder(this.codeColor, this.fontFamily);
-
-  @override
-  Widget? visitText(md.Text text, TextStyle? preferredStyle) {
-    return Text(
-      text.textContent,
-      style: TextStyle(
-        fontSize: AppType.t13_5,
-        fontFamily: fontFamily,
-        color: codeColor,
-        height: 1.55,
-      ),
-    );
-  }
-}
-
-/// Instance method so the markdown preview picks up the Settings font choice
-/// (display font for headings, UI font for body) instead of hardcoded DM Sans.
-MarkdownStyleSheet _buildMarkdownStyle(
-  AppColors c,
-  TextStyle Function({
-    bool display,
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-    double? height,
-    double? letterSpacing,
-  })
-  editorFont,
-) {
-  return MarkdownStyleSheet(
-    h1: editorFont(
-      display: true,
-      fontSize: AppType.t28,
-      fontWeight: FontWeight.w700,
-      color: c.fg,
-      letterSpacing: -0.02,
-      height: 1.3,
-    ),
-    h2: editorFont(
-      display: true,
-      fontSize: AppType.t22,
-      fontWeight: FontWeight.w600,
-      color: c.fg,
-      letterSpacing: -0.01,
-      height: 1.3,
-    ),
-    h3: editorFont(
-      display: true,
-      fontSize: AppType.t15,
-      fontWeight: FontWeight.w600,
-      color: c.fg,
-      height: 1.3,
-    ),
-    p: editorFont(
-      fontSize: AppType.t15,
-      fontWeight: FontWeight.w400,
-      color: c.fg,
-      height: 1.6,
-    ),
-    code: TextStyle(
-      fontSize: AppType.t13_5,
-      fontFamily: c.monoFontFamily,
-      backgroundColor: c.listBg,
-      color: c.fg,
-    ),
-    codeblockDecoration: BoxDecoration(
-      color: c.sidebarBg,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      border: Border.all(color: c.border),
-    ),
-    codeblockPadding: const EdgeInsets.all(14),
-    blockquoteDecoration: BoxDecoration(
-      border: Border(left: BorderSide(color: c.accent, width: 3)),
-    ),
-    blockquotePadding: const EdgeInsets.fromLTRB(16, 2, 0, 2),
-    a: TextStyle(color: c.accent),
-    strong: const TextStyle(fontWeight: FontWeight.w600),
-    listBullet: editorFont(fontSize: AppType.t15, color: c.fg),
-    checkbox: editorFont(fontSize: AppType.t15, color: c.accent),
-    del: TextStyle(decoration: TextDecoration.lineThrough, color: c.muted),
-    em: const TextStyle(fontStyle: FontStyle.italic),
-  );
 }
 
 class _TypeDropdown extends StatelessWidget {
