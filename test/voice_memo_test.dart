@@ -137,14 +137,14 @@ void main() {
     await pumpHome(tester);
     await openVoice(tester);
     await settle(tester);
-    expect(find.text('LISTENING'), findsOneWidget);
-    expect(find.text('Transcribed on this device'), findsOneWidget);
+    expect(find.text('Listening…'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
 
     fake.say('I need to buy eggs and then call the bank.');
     await tester.pump();
     expect(find.textContaining('buy eggs'), findsOneWidget);
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     // Review: shaped as a list, tasks editable.
@@ -152,7 +152,7 @@ void main() {
     expect(find.widgetWithText(TextField, 'Buy eggs'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Call the bank'), findsOneWidget);
 
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
 
     expect(find.text('List saved'), findsOneWidget);
@@ -169,13 +169,13 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('The talk was about sync. I should email Sam.');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     // One incidental task: a note with a checklist line.
     await tester.tap(find.text('Note'));
     await settle(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
 
     final note = (await saved()).firstWhere((n) => n.title.contains('talk'));
@@ -208,7 +208,7 @@ void main() {
     expect(find.text('From your last memo'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Renew the passport'), findsOneWidget);
 
-    await tester.tap(find.text('Discard'));
+    await tester.tap(find.byTooltip('Discard'));
     await settle(tester);
     expect(prefs.getString(VoiceMemoSheet.draftKey), isNull);
   });
@@ -226,7 +226,7 @@ void main() {
     fake.problem = null;
     await tester.tap(find.text('Try again'));
     await settle(tester);
-    expect(find.text('LISTENING'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
   });
 
   testWidgets('a failure mid-memo keeps what was heard for review',
@@ -256,11 +256,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     // Mid-hold: nothing has opened yet.
-    expect(find.text('LISTENING'), findsNothing);
+    expect(find.text('On this phone'), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
     await gesture.up();
     await settle(tester);
-    expect(find.text('LISTENING'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
     expect(find.text('Task'), findsNothing);
   });
 
@@ -275,7 +275,7 @@ void main() {
     await tester.tap(find.byTooltip('Create'), warnIfMissed: false);
     await settle(tester);
     expect(find.text('Task'), findsNothing);
-    expect(find.text('LISTENING'), findsNothing);
+    expect(find.text('On this phone'), findsNothing);
   });
 
   testWidgets('money and task words light up while listening', (tester) async {
@@ -300,6 +300,13 @@ void main() {
       return true;
     });
     expect(lit, containsAll(['new task', 'tomorrow', '250']));
+
+    // What was understood shows up as cards before Done.
+    expect(find.text('Got it: 1 task, 1 expense'), findsOneWidget);
+    expect(find.text('TASK'), findsOneWidget);
+    expect(find.text('MONEY'), findsOneWidget);
+    expect(find.text('Call the bank'), findsOneWidget);
+    expect(find.textContaining('250'), findsWidgets);
   });
 
   testWidgets('saving drops the cards, then the new tasks land with a glow',
@@ -309,10 +316,10 @@ void main() {
     await settle(tester);
     fake.say('I need to buy eggs and then call the bank.');
     await tester.pump();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await tester.pump(const Duration(milliseconds: 100));
     // Mid-drop: the sheet is still up while the cards fall away.
     expect(find.text('To-do list'), findsOneWidget);
@@ -376,12 +383,12 @@ void main() {
     await settle(tester);
     fake.say('I need to buy eggs.');
     await tester.pump();
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     ButtonStyleButton save() => tester.widget<ButtonStyleButton>(
-          find.ancestor(
-            of: find.text('Save'),
+          find.descendant(
+            of: find.byTooltip('Save'),
             matching: find.bySubtype<ButtonStyleButton>(),
           ),
         );
@@ -421,12 +428,12 @@ void main() {
     fake.say('I need to buy eggs and then call the bank.');
     await tester.pump();
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     expect(find.widgetWithText(TextField, 'Buy eggs'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Call the bank'), findsOneWidget);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
     final list = (await saved()).firstWhere((n) => n.type == 'todo');
     expect(list.content, '- [ ] Buy eggs\n- [ ] Call the bank\n');
@@ -448,7 +455,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('the bank still hasnt sorted my card and were out of rice');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     expect(find.text('Shaped on this device'), findsOneWidget);
@@ -464,7 +471,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('I need to buy eggs');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
     expect(find.text('Refining…'), findsOneWidget);
 
@@ -502,7 +509,7 @@ void main() {
     fake.onLevel?.call(0.6);
     await tester.pump();
     expect(find.textContaining('Not hearing much yet'), findsNothing);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.byTooltip('Cancel'));
     await settle(tester);
   });
 
@@ -512,7 +519,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('I need to buy x. Call the bank.');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
     expect(find.widgetWithText(TextField, 'Buy x'), findsOneWidget);
 
@@ -535,7 +542,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('I need to buy x. Call the bank.');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
     await tester.tap(find.text('Transcript'));
     await settle(tester);
@@ -545,7 +552,7 @@ void main() {
     );
     await tester.tap(find.text('Re-shape from transcript'));
     await settle(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
 
     final prefs = await SharedPreferences.getInstance();
@@ -566,7 +573,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('I need to buy eggs. Call the bank.');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     await tester.enterText(
@@ -574,7 +581,7 @@ void main() {
     await tester.tap(find.text('Keep talking'));
     await settle(tester);
     fake.say('Also water the plants.');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     expect(find.widgetWithText(TextField, 'Buy free-range eggs'),
@@ -598,14 +605,14 @@ void main() {
     await settle(tester);
     fake.say('I need to buy eggs and then buy bread.');
     // Home's Next up also has a Done button; the sheet's is on top.
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     await tester.tap(find.text('A new list'));
     await settle(tester);
     await tester.tap(find.text('Groceries').last);
     await settle(tester);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
 
     expect(find.text('Added 2 tasks to Groceries'), findsOneWidget);
@@ -625,7 +632,7 @@ void main() {
     await openVoice(tester);
     await settle(tester);
     fake.say('Spent 250 on lunch. Grab home was 180.');
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     // Review: an expense draft with editable amounts.
@@ -635,10 +642,11 @@ void main() {
     expect(find.text('Food'), findsWidgets);
     expect(find.text('Transport'), findsWidgets);
 
-    await tester.tap(find.text('Log'));
+    await tester.tap(find.byTooltip('Log'));
     await settle(tester);
 
-    expect(find.textContaining('2 entries logged'), findsOneWidget);
+    expect(find.textContaining('2 entries logged · ₱430.00'), findsOneWidget);
+    expect(find.textContaining('₱₱'), findsNothing);
     final money = (await saved()).firstWhere((n) => n.amounts.isNotEmpty);
     expect(money.amounts.map((e) => e.amount), [25000, 18000]);
     expect(money.amounts.map((e) => e.category), ['Food', 'Transport']);
@@ -649,13 +657,49 @@ void main() {
     expect(after.expand((n) => n.amounts), isEmpty);
   });
 
+  testWidgets('tasks and money in one memo: a list that logs the money',
+      (tester) async {
+    await pumpHome(tester);
+    await openVoice(tester);
+    await settle(tester);
+    fake.say('Remind me to call Ate Joy, then Grab papunta office 180, '
+        'tapos lunch 250');
+    await tester.tap(find.byTooltip('Done'));
+    await settle(tester);
+
+    // Review: one list with both halves, labelled.
+    expect(find.text('To-do list'), findsOneWidget);
+    expect(find.text('TASKS'), findsOneWidget);
+    expect(find.text('MONEY'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Call Ate Joy'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '180'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '250'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Save'));
+    await settle(tester);
+
+    expect(find.textContaining('List saved · ₱430.00 logged'), findsOneWidget);
+    final notes = await saved();
+    final list = notes.firstWhere((n) => n.type == 'todo');
+    expect(list.content, contains('- [ ] Call Ate Joy'));
+    final money = notes.firstWhere((n) => n.amounts.isNotEmpty);
+    expect(money.amounts.map((e) => e.amount), [18000, 25000]);
+
+    // One Undo takes back both.
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    final after = await saved();
+    expect(after.where((n) => n.type == 'todo' && n.id == list.id), isEmpty);
+    expect(after.expand((n) => n.amounts), isEmpty);
+  });
+
   testWidgets('a spoken time shows a date chip with a reminder bell',
       (tester) async {
     await pumpHome(tester);
     await openVoice(tester);
     await settle(tester);
     fake.say('Call the dentist tomorrow at 3. Buy milk.');
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     expect(find.byTooltip('Reminder on'), findsOneWidget);
@@ -668,7 +712,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Clear date'));
     await tester.pump();
     expect(find.text('Add date'), findsNWidgets(2));
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await settle(tester);
     final list = (await saved()).firstWhere((n) => n.type == 'todo');
     expect(list.content, '- [ ] Call the dentist\n- [ ] Buy milk\n');
@@ -692,6 +736,6 @@ void main() {
             const MethodChannel('com.z4yed.typed/widget'), (call) async => null));
     await pumpHome(tester);
     await settle(tester);
-    expect(find.text('LISTENING'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
   });
 }

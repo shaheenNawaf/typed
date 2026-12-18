@@ -238,7 +238,7 @@ void main() {
     await frames(tester, 700);
     await hold.up();
     await frames(tester, 1200);
-    expect(find.text('LISTENING'), findsOneWidget);
+    expect(find.text('On this phone'), findsOneWidget);
 
     voice.say('I need to buy bread tomorrow and call the plumber');
     await frames(tester, 300);
@@ -260,8 +260,8 @@ void main() {
     });
     expect(lit, containsAll(['I need to', 'tomorrow']));
 
-    // The sheet's Done (Home's Up next card has one too, underneath).
-    await tester.tap(find.text('Done').last);
+    // The sheet's round ✓ (Home's Up next card has a Done too).
+    await tester.tap(find.byTooltip('Done'));
     await frames(tester, 1500);
     expect(find.text('To-do list'), findsOneWidget);
     // The ✓ is lit: there are tasks to add.
@@ -273,7 +273,7 @@ void main() {
       findsWidgets,
     );
 
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Save'));
     await frames(tester, 100);
     expect(find.text('To-do list'), findsOneWidget); // cards dropping
     await frames(tester, 1500);

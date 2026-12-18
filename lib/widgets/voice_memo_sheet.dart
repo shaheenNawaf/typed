@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
+import '../utils/category_icon.dart';
+import '../utils/task_dates.dart' show taskWhenMeta;
+import '../utils/task_icon.dart';
 import '../voice/spend_parser.dart';
 import '../voice/transcriber.dart';
 import '../voice/voice_feedback.dart';
@@ -41,7 +44,7 @@ class VoiceMemoResult {
   /// Tasks with the reminder each one asked for.
   final List<VoiceTaskOut> taskItems;
 
-  /// Expenses (and income) to log, for [VoiceKind.expense].
+  /// Expenses (and income) to log: an expense memo's, or a list's money.
   final List<VoiceSpend> spends;
 
   const VoiceMemoResult({
@@ -177,17 +180,12 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     with TickerProviderStateMixin {
   /// New words fade up out of a blur (docs/VISUAL-IDENTITY.md, "Voice
   /// sheet"): everything from [_settled] on is still arriving.
-  late final AnimationController _wordsIn = AnimationController(
-    vsync: this,
-    value: 1,
-    duration: const Duration(milliseconds: 260),
-  );
+  // Made in initState, not lazily: a sheet closed before any words
+  // arrived would first create it inside dispose().
+  late final AnimationController _wordsIn;
   int _settled = 0;
 
   late final Transcriber _transcriber = VoiceMemo.createTranscriber();
-  // Not `late`: a lazily-made controller was first created inside
-  // dispose() when the sheet opened straight into a recovered draft.
-  late final AnimationController _pulse;
 
   _Phase _phase = _Phase.preparing;
   TranscriberProblem? _problem;
@@ -243,12 +241,26 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
   String get _transcript =>
       [_before, _live].where((s) => s.trim().isNotEmpty).join(' ').trim();
 
+  /// The rules draft of what has been said so far, for the cards that
+  /// appear while listening; re-shaped only when the words change.
+  String _shapedFor = '';
+  VoiceDraft? _shaped;
+  VoiceDraft? get _heardSoFar {
+    final t = _transcript;
+    if (t != _shapedFor) {
+      _shapedFor = t;
+      _shaped = t.isEmpty ? null : shapeVoiceMemo(t);
+    }
+    return _shaped;
+  }
+
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
+    _wordsIn = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
+      value: 1,
+      duration: const Duration(milliseconds: 260),
     );
     _begin();
   }
@@ -291,9 +303,6 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       const Duration(seconds: 1),
       (_) => mounted ? setState(() => _seconds++) : null,
     );
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      _pulse.repeat(reverse: true);
-    }
     setState(() => _phase = _Phase.listening);
     await _transcriber.start(
       onText: (text) {
@@ -334,7 +343,6 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
 
   void _stopClock() {
     _ticker?.cancel();
-    _pulse.stop();
   }
 
   Future<void> _done() async {
@@ -500,9 +508,33 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     });
   }
 
+  /// A list that also logs money: the memo had both ("call Ate Joy at 4,
+  /// then 180 for Grab"). Not when dictating into an open list.
+  bool get _mixed => _spends.isNotEmpty && widget.appendTo == null;
+
+  /// Money saved with this memo: all of it as an expense, and alongside
+  /// the tasks of a mixed list.
+  List<VoiceSpend> get _moneyOut =>
+      _kind == VoiceKind.expense || (_kind == VoiceKind.todo && _mixed)
+      ? _spendsOut
+      : const [];
+
+  Widget _sectionLabel(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: AppType.t11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.9,
+        color: context.colors.muted,
+      ),
+    ),
+  );
+
   /// Whether Save has anything to save for the chosen kind.
   bool get _hasSomethingToAdd => switch (_kind) {
-    VoiceKind.todo => _liveTasks.isNotEmpty,
+    VoiceKind.todo => _liveTasks.isNotEmpty || _moneyOut.isNotEmpty,
     VoiceKind.expense => _spendsOut.isNotEmpty,
     _ => _title.text.trim().isNotEmpty || _body.text.trim().isNotEmpty,
   };
@@ -541,7 +573,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     final cards = _kind == VoiceKind.expense
         ? _spends.length
         : _kind == VoiceKind.todo
-        ? _tasks.length
+        ? _tasks.length + (_mixed ? _spends.length : 0)
         : 0;
     if (cards > 0 && !MediaQuery.disableAnimationsOf(context)) {
       setState(() => _dropping = true);
@@ -578,11 +610,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           locale: SystemTranscriber.lastLocale,
           savedKind: _kind.name,
           savedTitle: title,
-          savedContent: _kind == VoiceKind.expense
-              ? _spendsOut
-                    .map((s) => '${s.amount} ${s.category} ${s.note}')
-                    .join('\n')
-              : content,
+          savedContent: [
+            if (_kind != VoiceKind.expense) content,
+            for (final s in _moneyOut) '${s.amount} ${s.category} ${s.note}',
+          ].where((s) => s.isNotEmpty).join('\n'),
         ),
       ),
     );
@@ -604,7 +635,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             ),
         ],
         appendToId: todo ? _appendToId : null,
-        spends: _kind == VoiceKind.expense ? _spendsOut : const [],
+        spends: _moneyOut,
       ),
     );
   }
@@ -626,7 +657,6 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
   @override
   void dispose() {
     _ticker?.cancel();
-    _pulse.dispose();
     _wordsIn.dispose();
     if (_phase == _Phase.listening || _phase == _Phase.preparing) {
       // Swiped away mid-memo: the draft is already saved; just stop the mic.
@@ -771,7 +801,11 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       add(
         h.start,
         h.end,
-        h.mark == VoiceMark.money ? c.income : c.accent,
+        Color.lerp(
+          h.mark == VoiceMark.money ? c.income : c.accent,
+          c.fg,
+          0.35,
+        )!,
         FontWeight.w600,
       );
       at = h.end;
@@ -780,63 +814,50 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     return TextSpan(children: spans);
   }
 
+  /// Listening, as in docs/home-redesign/final: what has been understood
+  /// so far on top, the words large with what they mean tinted, the task
+  /// and money cards appearing as they are said, then × / the input level /
+  /// ✓.
   Widget _listening(BuildContext context) {
     final c = context.colors;
     final secs = _seconds;
-    final time = '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+    final height = MediaQuery.sizeOf(context).height;
+    final heard = _heardSoFar;
+    final into = widget.appendTo;
+    final tasks = heard == null || (into != null && !into.isList)
+        ? const <VoiceTask>[]
+        : heard.kind == VoiceKind.todo || into != null
+        ? heard.tasks
+        : const <VoiceTask>[];
+    final spends = heard == null || into != null
+        ? const <VoiceSpend>[]
+        : heard.spends;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            FadeTransition(
-              opacity: Tween(begin: 1.0, end: 0.3).animate(_pulse),
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: c.destructive,
-                  shape: BoxShape.circle,
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _heardSummary(tasks.length, spends),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: const HomeLabel('LISTENING'),
-              ),
-            ),
-            Text(
-              time,
-              style: TextStyle(
-                fontSize: AppType.t13_5,
-                color: c.muted,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+            const _OnThisPhone(),
           ],
         ),
-        const SizedBox(height: 6),
-        // Live input level: proof the mic is hearing you.
-        ExcludeSemantics(
-          child: SizedBox(
-            height: 28,
-            child: CustomPaint(
-              painter: _LevelPainter(
-                levels: List.of(_levels),
-                color: c.fg,
-                track: c.border,
-              ),
-            ),
-          ),
-        ),
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 120, maxHeight: 280),
+          constraints: BoxConstraints(minHeight: 92, maxHeight: height * 0.26),
           child: SingleChildScrollView(
             reverse: true,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
               child: _transcript.isEmpty
                   ? Text(
                       // After a few silent seconds, say why nothing shows.
@@ -855,10 +876,11 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                       liveRegion: true,
                       child: AnimatedBuilder(
                         animation: _wordsIn,
-                        builder: (context, _) => Text.rich(
-                          _litTranscript(context, _transcript),
+                        builder: (context, _) => _LitText(
+                          span: _litTranscript(context, _transcript),
+                          marks: _marks(context, _transcript),
                           style: TextStyle(
-                            fontSize: AppType.t15,
+                            fontSize: AppType.t22,
                             height: 1.45,
                             color: c.fg,
                           ),
@@ -868,28 +890,132 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Icon(Icons.lock_outline_rounded, size: 14, color: c.muted),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                'Transcribed on this device',
-                style: TextStyle(fontSize: AppType.t12, color: c.muted),
+        if (tasks.isNotEmpty || spends.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height * 0.36),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (tasks.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _sectionLabel(
+                      context,
+                      tasks.length == 1 ? 'TASK' : 'TASKS',
+                    ),
+                    for (var i = 0; i < tasks.length; i++)
+                      _ResultCard(
+                        key: ValueKey('heard-task-$i'),
+                        index: 0,
+                        child: _CardBody(
+                          icon: taskIcon(tasks[i].text),
+                          tint: c.accent,
+                          title: tasks[i].text,
+                          subtitle: tasks[i].when == null
+                              ? 'Any time'
+                              : taskWhenMeta(
+                                  tasks[i].when!,
+                                  DateTime.now(),
+                                ).text,
+                        ),
+                      ),
+                  ],
+                  if (spends.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _sectionLabel(context, 'MONEY'),
+                    for (var i = 0; i < spends.length; i++)
+                      _ResultCard(
+                        key: ValueKey('heard-money-$i'),
+                        index: 0,
+                        child: _CardBody(
+                          icon: categoryIcon(spends[i].category),
+                          tint: c.income,
+                          title: _spendTitle(spends[i]),
+                          subtitle: '${spends[i].category} · Today',
+                          trailing:
+                              '${spends[i].type == 'income' ? '+' : ''}'
+                              '${widget.currencySymbol}${spends[i].amount}',
+                        ),
+                      ),
+                  ],
+                ],
               ),
             ),
-            TextButton(
+          ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            _RoundKey(
+              icon: Icons.close_rounded,
+              tooltip: 'Cancel',
               onPressed: _cancelTake,
-              style: TextButton.styleFrom(foregroundColor: c.muted),
-              child: const Text('Cancel'),
             ),
-            const SizedBox(width: 6),
-            _InkButton(label: 'Done', onPressed: _done),
+            const SizedBox(width: 14),
+            // Live input level: proof the mic is hearing you.
+            Expanded(
+              child: ExcludeSemantics(
+                child: SizedBox(
+                  height: 44,
+                  child: CustomPaint(
+                    painter: _LevelPainter(
+                      levels: List.of(_levels),
+                      color: c.accent,
+                      track: c.border,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            _RoundKey(
+              icon: Icons.check_rounded,
+              tooltip: 'Done',
+              primary: true,
+              lit: _transcript.isNotEmpty,
+              onPressed: _done,
+            ),
           ],
         ),
       ],
     );
+  }
+
+  /// "Listening…", then "Got it: 1 task, 2 expenses" as things are heard.
+  String _heardSummary(int tasks, List<VoiceSpend> spends) {
+    String n(int count, String one, String many) =>
+        '$count ${count == 1 ? one : many}';
+    final income = spends.where((e) => e.type == 'income').length;
+    final spent = spends.length - income;
+    final parts = [
+      if (tasks > 0) n(tasks, 'task', 'tasks'),
+      if (spent > 0) n(spent, 'expense', 'expenses'),
+      if (income > 0) '$income income',
+    ];
+    return parts.isEmpty ? 'Listening…' : 'Got it: ${parts.join(', ')}';
+  }
+
+  String _spendTitle(VoiceSpend e) {
+    final t = e.note.trim().isEmpty ? e.category : e.note.trim();
+    return t.isEmpty ? 'Money' : '${t[0].toUpperCase()}${t.substring(1)}';
+  }
+
+  /// The tinted shapes behind the words that were understood: the accent
+  /// for tasks and times, green for money. Arriving words tint in with
+  /// their fade.
+  List<(int, int, Color)> _marks(BuildContext context, String text) {
+    final c = context.colors;
+    final v = _wordsIn.value;
+    final settled = _settled.clamp(0, text.length);
+    return [
+      for (final h in voiceHighlights(text))
+        (
+          h.start,
+          h.end,
+          (h.mark == VoiceMark.money ? c.income : c.accent).withValues(
+            alpha: 0.2 * (h.end > settled ? v : 1),
+          ),
+        ),
+    ];
   }
 
   Widget _problemView(BuildContext context) {
@@ -1043,7 +1169,18 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxH),
           child: SingleChildScrollView(
-            child: _kind == VoiceKind.todo
+            child: _kind == VoiceKind.todo && _mixed
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _sectionLabel(context, 'TASKS'),
+                      _taskEditor(context),
+                      const SizedBox(height: 10),
+                      _sectionLabel(context, 'MONEY'),
+                      _spendEditor(context),
+                    ],
+                  )
+                : _kind == VoiceKind.todo
                 ? _taskEditor(context)
                 : _kind == VoiceKind.expense
                 ? _spendEditor(context)
@@ -1073,13 +1210,17 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           _destination(context),
         _transcriptPanel(context),
         const SizedBox(height: 12),
+        // The listening bar's shape: × (discard), keep talking in the
+        // middle where the level was, ✓ to save.
         Row(
           children: [
-            // Flexible: the label gives way on narrow phones and large text
-            // before Save can be pushed off the edge.
-            Flexible(
-              child: Align(
-                alignment: Alignment.centerLeft,
+            _RoundKey(
+              icon: Icons.close_rounded,
+              tooltip: 'Discard',
+              onPressed: _discard,
+            ),
+            Expanded(
+              child: Center(
                 child: TextButton.icon(
                   onPressed: _keepTalking,
                   icon: const Icon(Icons.mic_none_rounded, size: 18),
@@ -1092,13 +1233,6 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                 ),
               ),
             ),
-            const SizedBox(width: 6),
-            TextButton(
-              onPressed: _discard,
-              style: TextButton.styleFrom(foregroundColor: c.muted),
-              child: const Text('Discard'),
-            ),
-            const SizedBox(width: 6),
             // ✓ lights up once there is something to add, and follows
             // every edit (the fields change without a rebuild).
             ListenableBuilder(
@@ -1108,13 +1242,15 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                 for (final t in _tasks) t.ctrl,
                 for (final e in _spends) e.amount,
               ]),
-              builder: (context, _) => _InkButton(
-                label: widget.appendTo != null
+              builder: (context, _) => _RoundKey(
+                icon: Icons.check_rounded,
+                tooltip: widget.appendTo != null
                     ? 'Add'
                     : _kind == VoiceKind.expense
                     ? 'Log'
                     : 'Save',
-                icon: Icons.check_rounded,
+                primary: true,
+                lit: _hasSomethingToAdd,
                 onPressed: _hasSomethingToAdd ? _save : null,
               ),
             ),
@@ -1242,7 +1378,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     final when = t.when;
     final canRemind = when != null && when.at.isAfter(DateTime.now());
     return Padding(
-      padding: const EdgeInsets.only(left: 30, bottom: 4),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Wrap(
         spacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -1263,14 +1399,18 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                 children: [
                   Icon(Icons.event_rounded, size: 14, color: c.muted),
                   const SizedBox(width: 5),
-                  Text(
-                    when?.label ?? 'Add date',
-                    style: TextStyle(
-                      fontSize: AppType.t12,
-                      color: when == null ? c.muted : c.fg,
-                      fontWeight: when == null
-                          ? FontWeight.w400
-                          : FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      when?.label ?? 'Add date',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.t12,
+                        color: when == null ? c.muted : c.fg,
+                        fontWeight: when == null
+                            ? FontWeight.w400
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
                   if (when != null) ...[
@@ -1369,6 +1509,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             key: ObjectKey(_spends[i]),
             index: i,
             dropping: _dropping,
+            padding: const EdgeInsets.fromLTRB(12, 6, 2, 6),
             child: Row(
               children: [
                 Semantics(
@@ -1376,81 +1517,130 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   label: _spends[i].type == 'income'
                       ? 'Income, tap for expense'
                       : 'Expense, tap for income',
+                  excludeSemantics: true,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.panel),
+                    customBorder: const CircleBorder(),
                     onTap: () => setState(() {
                       _touched = true;
                       final e = _spends[i];
                       e.type = e.type == 'income' ? 'expense' : 'income';
                     }),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(
-                        _spends[i].type == 'income'
-                            ? Icons.add_rounded
-                            : Icons.remove_rounded,
-                        size: 18,
-                        color: _spends[i].type == 'income' ? c.income : c.fg,
-                      ),
+                    child: _KindDot(
+                      icon: _spends[i].type == 'income'
+                          ? Icons.south_west_rounded
+                          : categoryIcon(_spends[i].category),
+                      tint: c.income,
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: TextField(
-                    controller: _spends[i].note,
-                    onChanged: (_) => _touched = true,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: taskTextStyle(context, done: false),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: _spends[i].category,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: _spends[i].note,
+                        onChanged: (_) => _touched = true,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(
+                          fontSize: AppType.t15,
+                          fontWeight: FontWeight.w500,
+                          color: c.fg,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.only(top: 6),
+                          hintText: _spends[i].category,
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Category',
+                        onSelected: (v) => setState(() {
+                          _touched = true;
+                          _spends[i].category = v;
+                        }),
+                        itemBuilder: (_) => [
+                          for (final cat in cats)
+                            PopupMenuItem(value: cat, child: Text(cat)),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _spends[i].type == 'income'
+                                      ? '${_spends[i].category} · Income · Today'
+                                      : '${_spends[i].category} · Today',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: AppType.t12,
+                                    color: c.muted,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.expand_more_rounded,
+                                size: 14,
+                                color: c.muted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 SizedBox(
                   width: 96,
-                  child: TextField(
-                    controller: _spends[i].amount,
-                    onChanged: (_) => _touched = true,
-                    textAlign: TextAlign.end,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: TextStyle(
-                      fontSize: AppType.t15,
-                      fontWeight: FontWeight.w600,
-                      color: c.fg,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      prefixText: widget.currencySymbol,
-                      hintText: '0',
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Category',
-                  onSelected: (v) => setState(() {
-                    _touched = true;
-                    _spends[i].category = v;
-                  }),
-                  itemBuilder: (_) => [
-                    for (final cat in cats)
-                      PopupMenuItem(value: cat, child: Text(cat)),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      _spends[i].category,
-                      style: TextStyle(fontSize: AppType.t12, color: c.muted),
-                    ),
+                  // The symbol sits against the digits, small and muted, in
+                  // Roboto (the app fonts have no ₱; the fallback draws a
+                  // CJK glyph). A field prefix would pin it to the far left.
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        widget.currencySymbol,
+                        style: TextStyle(
+                          fontSize: AppType.t12,
+                          fontWeight: FontWeight.w500,
+                          color: c.muted,
+                          fontFamily: 'Roboto',
+                          fontFamilyFallback: const ['Noto Sans', 'sans-serif'],
+                        ),
+                      ),
+                      const SizedBox(width: 1),
+                      Flexible(
+                        child: IntrinsicWidth(
+                          child: TextField(
+                            controller: _spends[i].amount,
+                            onChanged: (_) => _touched = true,
+                            textAlign: TextAlign.end,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: TextStyle(
+                              fontSize: AppType.t15,
+                              fontWeight: FontWeight.w600,
+                              color: _spends[i].type == 'income'
+                                  ? c.income
+                                  : c.fg,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              hintText: '0',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(
@@ -1495,45 +1685,55 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             key: ObjectKey(_tasks[i]),
             index: i,
             dropping: _dropping,
-            child: Column(
+            padding: const EdgeInsets.fromLTRB(12, 8, 2, 6),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: ExcludeSemantics(
-                        child: TaskCheck(done: false, onTap: () {}, size: 20),
-                      ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: ExcludeSemantics(
+                    child: _KindDot(
+                      icon: taskIcon(_tasks[i].ctrl.text),
+                      tint: c.accent,
                     ),
-                    Expanded(
-                      child: TextField(
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
                         controller: _tasks[i].ctrl,
                         onChanged: (_) => _touched = true,
                         // Wrap: a dated task ("… — Sun, Oct 25") ran off the edge.
                         minLines: 1,
                         maxLines: 3,
                         textCapitalization: TextCapitalization.sentences,
-                        style: taskTextStyle(context, done: false),
+                        style: TextStyle(
+                          fontSize: AppType.t15,
+                          fontWeight: FontWeight.w500,
+                          color: c.fg,
+                        ),
                         decoration: const InputDecoration(
                           isDense: true,
                           border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                          contentPadding: EdgeInsets.symmetric(vertical: 8),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove task',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => setState(() {
-                        _touched = true;
-                        _tasks.removeAt(i).ctrl.dispose();
-                      }),
-                      icon: Icon(Icons.close_rounded, size: 16, color: c.muted),
-                    ),
-                  ],
+                      _whenRow(context, _tasks[i]),
+                    ],
+                  ),
                 ),
-                _whenRow(context, _tasks[i]),
+                IconButton(
+                  tooltip: 'Remove task',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() {
+                    _touched = true;
+                    _tasks.removeAt(i).ctrl.dispose();
+                  }),
+                  icon: Icon(Icons.close_rounded, size: 16, color: c.muted),
+                ),
               ],
             ),
           ),
@@ -1591,49 +1791,260 @@ class _InkButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
 
-  /// With an icon (the review's ✓), the key is dim until [onPressed] is
-  /// set, then lights up in the accent with a small spring pop.
-  final IconData? icon;
-
-  const _InkButton({required this.label, required this.onPressed, this.icon});
+  const _InkButton({required this.label, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final lit = onPressed != null;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final style = FilledButton.styleFrom(
-      backgroundColor: c.accent,
-      foregroundColor: c.onAccent,
-      disabledBackgroundColor: c.border,
-      disabledForegroundColor: c.muted,
-      animationDuration: reduce ? Duration.zero : AppMotion.effectsDuration,
-      minimumSize: const Size(88, 44),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        minimumSize: const Size(88, 44),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
       ),
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
     );
-    final text = Text(
-      label,
-      style: const TextStyle(fontWeight: FontWeight.w600),
-    );
-    if (icon == null) {
-      return FilledButton(onPressed: onPressed, style: style, child: text);
-    }
-    return AnimatedScale(
-      scale: lit ? 1 : 0.94,
-      duration: reduce
-          ? Duration.zero
-          : AppMotion.settle(AppMotion.fastSpatial),
-      curve: AppMotion.curve(AppMotion.fastSpatial),
-      child: FilledButton.icon(
-        onPressed: onPressed,
-        style: style,
-        icon: Icon(icon, size: 18),
-        label: text,
+  }
+}
+
+/// A round key on the sheet's bottom bar: × on the left (46), ✓ on the
+/// right (56). The ✓ sits grey until there is something to keep ([lit]),
+/// then fills with the accent with a small spring pop.
+class _RoundKey extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool lit;
+
+  const _RoundKey({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.primary = false,
+    this.lit = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final size = primary ? 56.0 : 46.0;
+    final on = primary && lit;
+    final quiet = c.fg.withValues(alpha: 0.08);
+    return Tooltip(
+      message: tooltip,
+      child: AnimatedScale(
+        scale: primary && !lit ? 0.94 : 1,
+        duration: reduce
+            ? Duration.zero
+            : AppMotion.settle(AppMotion.fastSpatial),
+        curve: AppMotion.curve(AppMotion.fastSpatial),
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            shape: const CircleBorder(),
+            padding: EdgeInsets.zero,
+            fixedSize: Size.square(size),
+            minimumSize: Size.square(size),
+            backgroundColor: on ? c.accent : quiet,
+            foregroundColor: on ? c.onAccent : (primary ? c.muted : c.fg),
+            disabledBackgroundColor: quiet,
+            disabledForegroundColor: c.muted,
+            animationDuration: reduce
+                ? Duration.zero
+                : AppMotion.effectsDuration,
+          ),
+          child: Icon(icon, size: primary ? 28 : 22, semanticLabel: tooltip),
+        ),
       ),
     );
   }
+}
+
+/// "On this phone": the words are heard by the phone's own speech
+/// recogniser, never sent anywhere.
+class _OnThisPhone extends StatelessWidget {
+  const _OnThisPhone();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      label: 'Transcribed on this phone',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: c.income.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.airplanemode_active_rounded, size: 13, color: c.income),
+            const SizedBox(width: 4),
+            Text(
+              'On this phone',
+              style: TextStyle(
+                fontSize: AppType.t12,
+                fontWeight: FontWeight.w500,
+                color: c.income,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The round icon on a voice card: the accent for a task, green for money.
+class _KindDot extends StatelessWidget {
+  final IconData icon;
+  final Color tint;
+
+  const _KindDot({required this.icon, required this.tint});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+    child: Icon(icon, size: 20, color: context.colors.onAccent),
+  );
+}
+
+/// A card heard while listening: icon, what it is, when or what kind, and
+/// the amount for money.
+class _CardBody extends StatelessWidget {
+  final IconData icon;
+  final Color tint;
+  final String title;
+  final String subtitle;
+  final String? trailing;
+
+  const _CardBody({
+    required this.icon,
+    required this.tint,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Row(
+      children: [
+        _KindDot(icon: icon, tint: tint),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppType.t15,
+                  fontWeight: FontWeight.w500,
+                  color: c.fg,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: AppType.t12, color: c.muted),
+              ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          Text(
+            trailing!,
+            style: TextStyle(
+              fontSize: AppType.t15,
+              fontWeight: FontWeight.w600,
+              color: c.fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The transcript with a rounded tint behind each understood phrase, laid
+/// out exactly as the text is so the tint sits under its words on every
+/// line.
+class _LitText extends StatelessWidget {
+  final TextSpan span;
+  final List<(int, int, Color)> marks;
+  final TextStyle style;
+
+  const _LitText({
+    required this.span,
+    required this.marks,
+    required this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(
+            style: DefaultTextStyle.of(context).style.merge(style),
+            children: [span],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        final rects = <(Rect, Color)>[
+          for (final (start, end, color) in marks)
+            for (final b in painter.getBoxesForSelection(
+              TextSelection(baseOffset: start, extentOffset: end),
+            ))
+              (b.toRect(), color),
+        ];
+        painter.dispose();
+        return CustomPaint(
+          painter: _MarkPainter(rects),
+          child: Text.rich(span, style: style),
+        );
+      },
+    );
+  }
+}
+
+class _MarkPainter extends CustomPainter {
+  final List<(Rect, Color)> rects;
+
+  const _MarkPainter(this.rects);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (r, color) in rects) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(r.left - 4, r.top + 1, r.right + 4, r.bottom - 1),
+          const Radius.circular(6),
+        ),
+        Paint()..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => true;
 }
 
 /// A rolling row of thin bars: recent input loudness, newest on the right.
@@ -1688,12 +2099,14 @@ class _ResultCard extends StatefulWidget {
 
   /// Saving: drop down and out, 30 ms after the card above.
   final bool dropping;
+  final EdgeInsetsGeometry padding;
 
   const _ResultCard({
     super.key,
     required this.index,
     required this.child,
     this.dropping = false,
+    this.padding = const EdgeInsets.fromLTRB(12, 10, 14, 10),
   });
 
   @override
@@ -1776,11 +2189,10 @@ class _ResultCardState extends State<_ResultCard>
           );
         },
         child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
+          padding: widget.padding,
           decoration: BoxDecoration(
-            color: c.listBg,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: c.border),
+            color: c.fg.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(AppRadius.panel),
           ),
           child: widget.child,
         ),

@@ -11,7 +11,12 @@ typedef VoiceSpan = ({int start, int end, VoiceMark mark});
 final _money = RegExp(
   r"(?:(?:₱|php|\$|usd)\s?\d[\d,]*(?:\.\d{1,2})?k?\b"
   r"|(?<![\w.:])\d[\d,]*(?:\.\d{1,2})?k?\s?(?:pesos?|php|bucks|dollars?|usd)\b"
-  r"|(?<=\b(?:spent|spend|paid|pay|cost|costs|bayad|gastos)\s(?:₱\s?)?)\d[\d,]*(?:\.\d{1,2})?k?(?![\d:]))",
+  r"|(?<=\b(?:spent|spend|paid|pay|cost|costs|bayad|gastos)\s(?:₱\s?)?)\d[\d,]*(?:\.\d{1,2})?k?(?![\d:])"
+  // A bare amount ending its clause, as the shaper reads money ("Grab
+  // papunta office 180, tapos lunch 250", "lunch sa carinderia, 270");
+  // never a time ("at 10,").
+  r"|(?<=[a-z],?\s)(?<!\b(?:at|by|around|before|after|until|from|on|in),?\s)"
+  r"\d{2,}(?:[.,]\d+)?(?=\s*(?:[,;.!?]|$|\s(?:and|then|tapos|also|plus)\b)))",
   caseSensitive: false,
 );
 

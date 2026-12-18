@@ -107,11 +107,11 @@ void main() {
     await tester.tap(find.byTooltip('Dictate'));
     await settle(tester);
     fake.say('I need to buy eggs and then buy bread.');
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
 
     expect(find.text('Adding to Groceries'), findsOneWidget);
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.byTooltip('Add'));
     await settle(tester);
     expect(note.content, '- [ ] Milk\n- [ ] Buy eggs\n- [ ] Buy bread\n');
   });
@@ -124,9 +124,9 @@ void main() {
     await tester.tap(find.byTooltip('Dictate'));
     await settle(tester);
     fake.say('Sync is the hard part, not storage.');
-    await tester.tap(find.text('Done').last);
+    await tester.tap(find.byTooltip('Done'));
     await settle(tester);
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.byTooltip('Add'));
     await settle(tester);
     expect(
       note.content,

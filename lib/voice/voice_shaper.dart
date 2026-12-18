@@ -118,11 +118,15 @@ VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
         VoiceTask(t),
   ];
   // A list when the memo is mostly things to do; a note when tasks are
-  // incidental to what was said; an expense when it is mostly money.
+  // incidental to what was said; an expense when it is only money. Tasks
+  // and money together make a list that also logs the money (the review
+  // sheet shows both), so neither half is dropped.
   final kind =
       command.kind ??
-      (spends.isNotEmpty && spends.length >= tasks.length
+      (spends.isNotEmpty && tasks.isEmpty
           ? VoiceKind.expense
+          : spends.isNotEmpty
+          ? VoiceKind.todo
           : tasks.length >= 2 || (tasks.length == 1 && other.isEmpty)
           ? VoiceKind.todo
           : VoiceKind.note);
@@ -295,10 +299,21 @@ final _verbPattern = _verbs.join('|');
 
 /// Where one spoken task ends and the next begins inside a sentence.
 final _joins = RegExp(
-  '(?:[,;]?\\s+(?:and then|and also|after that|oh and|then|also|plus|and)|[,;])\\s+'
-  '(?=(?:$_taskStarts|(?:$_verbPattern)\\b))',
+  '(?:[,;]?\\s+(?:and then|and also|after that|oh and|then|also|plus|and|'
+  'tapos|pagkatapos)|[,;])\\s+'
+  '(?=(?:$_taskStarts|(?:$_verbPattern)\\b|$_moneyStart))',
   caseSensitive: false,
 );
+
+/// A clause that is money: "I spent 180…", "paid 250…", or a few words
+/// ending in an amount ("lunch 250", "Grab papunta office 180") — never a
+/// time ("at 10", "by 5").
+const _moneyStart =
+    r"(?:i\s+)?(?:spent|paid|gastos)\b"
+    r"|(?!(?:at|by|around|before|after|until|from|on|in)\b)"
+    r"[a-z][\w'-]*(?:\s+[\w'-]+){0,4}\s+(?:₱|php\s*)?\d{2,}(?:[.,]\d+)?"
+    r"(?:\s*(?:pesos?|php))?"
+    r"(?=\s*(?:[,;.!?]|$|\s(?:and|then|tapos|also|plus)\b))";
 
 /// A strong cue mid-sentence starts a task ("for the weekend I need to…").
 final _beforeCue = RegExp(

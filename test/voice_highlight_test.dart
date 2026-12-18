@@ -16,9 +16,25 @@ void main() {
     expect(marked('paid 1,200 for the bill', VoiceMark.money), '1,200');
   });
 
+  test('a bare amount ending its clause lights up, as the shaper reads it',
+      () {
+    expect(
+      marked(
+        'call Ate Joy bukas at 4, then Grab papunta office 180, tapos lunch 250',
+        VoiceMark.money,
+      ),
+      '180|250',
+    );
+    expect(marked('Lunch sa carinderia, 270', VoiceMark.money), '270');
+    expect(marked('meet at 10, 250 for the cake', VoiceMark.money), '');
+  });
+
   test('clock times and counts are not money', () {
     expect(marked('call at 9:15 tomorrow', VoiceMark.money), '');
     expect(marked('buy 2 eggs', VoiceMark.money), '');
+    expect(marked('pick up the cake at 10, then call mom', VoiceMark.money),
+        '');
+    expect(marked('room 12 on the second floor', VoiceMark.money), '');
   });
 
   test('task cues and spoken days and times light up in the accent', () {

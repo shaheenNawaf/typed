@@ -4,6 +4,7 @@ import 'dart:convert';
 // stub that reports the model as unavailable (the feature is hidden there).
 import 'llm_native_stub.dart' if (dart.library.ffi) 'llm_native_ffi.dart';
 import 'speech_cleanup.dart';
+import 'spend_parser.dart';
 import 'voice_shaper.dart';
 import 'when_parser.dart';
 
@@ -111,6 +112,10 @@ VoiceDraft? draftFromModelJson(
                   _sameDay(mine.day, theirs.day)))) {
         task = VoiceTask(task.text, theirs);
       }
+    }
+    // Money the rules already logged is not also a task ("grab 180").
+    if (rules.spends.isNotEmpty && parseSpends(task.text).isNotEmpty) {
+      continue;
     }
     tasks.add(task);
   }
