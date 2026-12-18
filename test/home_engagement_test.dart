@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:typed/models/money_entry.dart';
 import 'package:typed/models/note.dart';
 import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
+import 'package:typed/widgets/home_modules.dart' show HomeWeekStrip;
 import 'package:typed/voice/when_parser.dart';
 
 /// A day as a task line writes it ("Sat, Nov 7"), [addDays] from today.
@@ -113,7 +115,7 @@ void main() {
 
     expect(find.textContaining('TOMORROW ·'), findsOneWidget);
     expect(find.text('UP NEXT'), findsNothing);
-    expect(find.text('LEFT FROM TODAY'), findsNothing);
+    expect(find.textContaining('still open'), findsNothing);
     final field =
         find.widgetWithText(TextField, 'Add something for tomorrow');
     await tester.enterText(field, 'Water the plants');
@@ -136,13 +138,18 @@ void main() {
     HomeScreen.clock =
         () => DateTime(today.year, today.month, today.day, 20);
     await pumpHome(tester, [list('- [ ] still open — ${dayLabel()}\n')]);
-    expect(find.text('LEFT FROM TODAY'), findsOneWidget);
-    expect(find.text('still open'), findsOneWidget);
+    // The timeline stays; one line under it offers the move.
+    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('1 still open'), findsOneWidget);
+    expect(find.text('Nothing else today'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Move to tomorrow'));
+    await tester.drag(find.text('Move to tomorrow'), const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Move to tomorrow'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('LEFT FROM TODAY'), findsNothing);
+    expect(find.text('1 still open'), findsNothing);
     expect(find.textContaining('Moved to tomorrow'), findsOneWidget);
     // Now it's tomorrow's.
     expect(find.text('still open'), findsOneWidget);
@@ -158,9 +165,14 @@ void main() {
     HomeScreen.clock =
         () => DateTime(today.year, today.month, today.day, 20);
     await pumpHome(tester, [list('- [ ] still open — ${dayLabel()}\n')]);
+    await tester.ensureVisible(find.text('Leave it'));
+    await tester.drag(find.text('Leave it'), const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Leave it'));
     await tester.pump();
-    expect(find.text('LEFT FROM TODAY'), findsNothing);
+    expect(find.text('1 still open'), findsNothing);
+    // The task itself stays on the timeline.
+    expect(find.text('still open'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('leftover_dismissed_day_v1'), isNotNull);
   });
@@ -175,7 +187,28 @@ void main() {
     expect(find.text('UP NEXT'), findsOneWidget);
     expect(find.text('Call Lola'), findsOneWidget);
     expect(find.textContaining('TOMORROW ·'), findsOneWidget);
-    expect(find.text('LEFT FROM TODAY'), findsNothing);
+    // Still ahead tonight: nothing to move yet.
+    expect(find.textContaining('still open'), findsNothing);
+  });
+
+  testWidgets('a timed task past its end says Missed, any time of day',
+      (tester) async {
+    final n = DateTime.now();
+    HomeScreen.clock = () => DateTime(n.year, n.month, n.day, 15);
+    final at2 = SpokenWhen(
+      DateTime(n.year, n.month, n.day),
+      hour: 14,
+      minute: 0,
+      minutes: 30,
+    ).label;
+    final at5 = SpokenWhen(DateTime(n.year, n.month, n.day), hour: 17).label;
+    await pumpHome(tester, [
+      list('- [ ] Call the dentist — $at2\n- [ ] Pick up Mia — $at5\n'),
+    ]);
+    expect(find.text('Missed · 2:00 – 2:30 PM'), findsOneWidget);
+    // Still ahead: the Up next card, not Missed.
+    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Pick up Mia'), findsOneWidget);
   });
 
   testWidgets('on Monday, last week is looked back on until hidden',
@@ -223,5 +256,124 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('done_log_v1'), contains(':1'));
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+  }
+
+  SpokenWhen at(int hour, {int minute = 0, int? minutes}) {
+    final n = DateTime.now();
+    return SpokenWhen(
+      DateTime(n.year, n.month, n.day),
+      hour: hour,
+      minute: minute,
+      minutes: minutes,
+    );
+  }
+
+  testWidgets('rows show their range, and an hour or more apart is "free"',
+      (tester) async {
+    await pumpHome(tester, [
+      list(
+        '- [ ] Stand-up — ${at(13).label}\n'
+        '- [ ] Call the dentist — ${at(14, minutes: 30).label}\n'
+        '- [ ] Fix the sink — ${at(16, minute: 30).label}\n',
+      ),
+    ]);
+    expect(find.text('2:00 – 2:30 PM'), findsOneWidget);
+    expect(find.text('2 h free'), findsOneWidget);
+    // The task's own icon sits in its capsule.
+    expect(find.byIcon(Icons.medical_services_outlined), findsOneWidget);
+  });
+
+  testWidgets('subtasks fold under their task and tick on their own',
+      (tester) async {
+    await pumpHome(tester, [
+      list(
+        '- [ ] Stand-up — ${at(13).label}\n'
+        '- [ ] Pick up Mia — ${at(16).label}\n'
+        '  - [ ] Bring her water bottle\n'
+        '  - [ ] Ask about the recital fee\n',
+      ),
+    ]);
+    // Not tasks of their own; folded until asked for.
+    expect(find.text(' · 2 subtasks'), findsOneWidget);
+    expect(find.text('Bring her water bottle'), findsNothing);
+
+    await tester.ensureVisible(find.text('Pick up Mia'));
+    await tester.drag(find.text('Pick up Mia'), const Offset(0, -200));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('2 subtasks, show'));
+    await settle(tester);
+    expect(find.text('Bring her water bottle'), findsOneWidget);
+
+    await tester.tap(find.text('Bring her water bottle'));
+    await settle(tester);
+    final text = tester.widget<Text>(find.text('Bring her water bottle'));
+    expect(text.style?.decoration, TextDecoration.lineThrough);
+    // The parent stays open.
+    expect(find.text('Pick up Mia'), findsOneWidget);
+  });
+
+  testWidgets('today\'s spending hangs under the now line', (tester) async {
+    final now = DateTime.now();
+    await pumpHome(tester, [
+      list('- [ ] Stand-up — ${at(15).label}\n'),
+      Note(
+        id: 'f',
+        title: 'December',
+        content: '',
+        tags: const ['finance'],
+        type: 'expense',
+        currency: 'PHP',
+        amounts: [
+          MoneyEntry(
+            id: 'm1',
+            amount: 16000,
+            category: 'food',
+            note: 'Coffee',
+            date: DateTime(now.year, now.month, now.day, 9),
+            type: 'expense',
+          ),
+          MoneyEntry(
+            id: 'm2',
+            amount: 27000,
+            category: 'food',
+            note: 'Lunch',
+            date: DateTime(now.year, now.month, now.day, 11),
+            type: 'expense',
+          ),
+        ],
+      ),
+    ]);
+    expect(find.text('₱430 spent · Coffee, Lunch'), findsOneWidget);
+    await tester.tap(find.text('₱430 spent · Coffee, Lunch'));
+    await settle(tester);
+    expect(find.text('Coffee ₱160 · Lunch ₱270'), findsOneWidget);
+  });
+
+  testWidgets('a finished part says Done; ⋯ folds the week away',
+      (tester) async {
+    await pumpHome(tester, [list('- [ ] water plants\n- [ ] x — ${dayLabel()}\n')]);
+    expect(find.byType(HomeWeekStrip), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Fold the week'));
+    await settle(tester);
+    expect(find.byType(HomeWeekStrip), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('home_week_open_v1'), isFalse);
+
+    await tester.tap(find.bySemanticsLabel('Complete water plants'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Complete x'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await settle(tester);
+    expect(find.text('Done'), findsOneWidget);
   });
 }

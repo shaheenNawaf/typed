@@ -145,8 +145,10 @@ void main() {
     // The swipe tip stays off Home.
     expect(find.text('Swipe up for more'), findsNothing);
     // The money line: spent since payday (no budget set).
-    expect(find.textContaining('₱180 spent'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'₱180 spent$')), findsOneWidget);
     expect(find.text('Set budget'), findsOneWidget);
+    // Today's spending hangs under the now line.
+    expect(find.textContaining('₱180 spent · '), findsOneWidget);
     for (final gone in [
       'PINNED',
       'JUMP BACK IN',
@@ -170,7 +172,7 @@ void main() {
     expect(find.byType(Sidebar), findsOneWidget);
     expect(find.byType(MobileNav), findsNothing);
     expect(find.text('ANYTIME'), findsOneWidget);
-    expect(find.textContaining('₱180 spent'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'₱180 spent$')), findsOneWidget);
     // "New page" lives in the sidebar; Home adds no second create control.
     expect(
       find.descendant(
@@ -469,7 +471,7 @@ void main() {
 
     // ₱180 in the dominant currency; USD is never summed in (the old
     // code produced '₱189.99').
-    expect(find.textContaining('₱180 spent'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'₱180 spent$')), findsOneWidget);
     expect(find.textContaining('190'), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -244,6 +244,18 @@ th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--bd);vertic
 .snack button{background:none;border:0;color:#9C9CF0;font:600 13.5px "DM Sans",Roboto,sans-serif;cursor:pointer;padding:2px 6px}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.rise{opacity:1;translate:0 0}}
 @media(max-width:600px){table{font-size:13px}}
+
+/* evening proposals (review) */
+.evl{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:10px 10px 10px 14px;border:1px solid #2A2D30;border-radius:14px;font-size:13.5px;color:#C9CDD2}
+.evl>.i{font-size:18px;color:#8A929A;flex:none}.evl>span:not(.i){flex:1;white-space:nowrap}
+.evl b{background:#E8EAEC;color:#181B1E;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600}
+.evl em{font-style:normal;color:#8A929A;font-size:13px;padding:0 4px}
+.evadd{display:flex;gap:12px;align-items:center;padding:14px 16px;color:#8A929A;font-size:14.5px}
+.evleft{padding:14px 16px}.evleft div{padding:6px 0}.evleft div b{display:block;font-size:15px;font-weight:500}.evleft div small{font-size:12px;color:#8A929A}
+.evbtns{display:flex;align-items:center;gap:14px;margin-top:8px}.evbtns b{background:#E8EAEC;color:#181B1E;border-radius:10px;padding:8px 14px;font-size:13.5px;font-weight:600}.evbtns em{font-style:normal;color:#8A929A;font-size:13.5px}
+.ph[data-eve] .scroll{scrollbar-width:none}
+.evtag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;border-radius:6px;padding:3px 7px;margin-bottom:6px}
+.evtag.cur{background:#b07a1c33;color:#E8B451}.evtag.rec{background:#7C7CE833;color:#9C9CF0}.evtag.alt{background:#2A2D30;color:#C9CDD2}
 </style>
 </head>
 <body>
@@ -262,6 +274,22 @@ th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--bd);vertic
 <p class="sm mu" style="margin-top:14px">Try: tap <b>Done</b> on the card, tick <b>Buy eggs</b>, swipe <b>Pay Meralco</b> left, then hold <b>+</b> and confirm. "Call Ate Joy" at 4:00 PM becomes the new Up next.</p>
 </div>
 </div>
+</div></section>
+
+
+<section class="band" id="evening" style="background:color-mix(in srgb,var(--sf) 55%,transparent)"><div class="w">
+<h2>Evening: how Home looks at 8 PM (for review)</h2>
+<p class="mu">Every phone on this page is fixed at 10:20 AM, so the evening was never drawn. In the app, after 6 PM with nothing timed later tonight, Home swaps the whole timeline for "Left from today". That rule is older than this lock and is why the app stopped matching the prototype at night. All three phones below show the same day at 8:00 PM, with the dentist and Mia still open.</p>
+<div class="trio">
+<figure><div class="ph" data-eve="now"></div><figcaption><span class="evtag cur">THE APP TODAY</span><b>Timeline replaced</b>The day parts, Up next and the now line all disappear. "Left from today" and Tomorrow take their place.</figcaption></figure>
+<figure><div class="ph" data-eve="rec"></div><figcaption><span class="evtag rec">RECOMMENDED</span><b>Keep the timeline, help underneath</b>Same Home as the morning. Timed tasks whose time passed say <b style="display:inline;color:#E8B451;font-size:inherit">Missed</b> with an amber capsule. The now line sits after the last task ("Nothing else today"). One quiet line offers to move what's left, then Tomorrow, then Recent.</figcaption></figure>
+<figure><div class="ph" data-eve="plain"></div><figcaption><span class="evtag alt">ALTERNATIVE</span><b>No evening mode</b>Exactly the morning layout at any hour. Nothing offers to move leftovers; they show as overdue tomorrow. No Tomorrow block.</figcaption></figure>
+</div>
+<ul class="rules" style="max-width:820px;margin:26px auto 0">
+<li><b>What the recommendation changes in the app</b>The 6 PM switch in Home goes. The timeline always renders. After 6 PM, if anything is still open, a "n still open · Move to tomorrow · Leave it" line is added under it, and the Tomorrow block is added below that. "Leave it" hides the line for the night, as today.</li>
+<li><b>"Missed"</b>New: an open timed task whose end has passed gets the amber capsule and "Missed · 2:00 – 2:30 PM". During the day it applies too (a 2 PM task at 3 PM reads Missed). Anytime and undated tasks never say Missed.</li>
+<li><b>Unchanged</b>Day title, ⋯ week fold, money line, day parts, count chips, swipe right Done / left Tomorrow, Recent.</li>
+</ul>
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="w">
@@ -585,6 +613,26 @@ if(t=e.target.closest('[data-sub]')){const[k,id]=t.dataset.sub.split(':');const 
 if(t=e.target.closest('[data-sp]')){const k=t.dataset.sp;S[k].open.sp=!S[k].open.sp;refresh(k,['list']);return}
 if(t=e.target.closest('[data-week]')){const k=t.dataset.week;S[k].week=!S[k].week;q(k,'wf').classList.toggle('open',S[k].week);R[k].classList.toggle('wk-closed',!S[k].week);return}
 });
+
+/* ---------- evening proposals (static, 8:00 PM) ---------- */
+S.EV=mk();
+const evLab=(L,ic,n)=>`<div class="plab">${I(ic)}<span>${L}</span><span class="cnt">${n}</span></div>`;
+const evRow=(t,meta,bg)=>swipe('EV',t,`<div class="vr"><span class="cp" style="height:${t.h!=null?Math.max(36,Math.round(t.dur*1.4)):36}px;background:${bg}">${I(t.ic,18)}</span><span class="vt"><small>${meta}</small><b><span class="s">${t.t}</span></b></span><span class="ck">${ckSvg}</span></div>`);
+const evParts=mode=>{const[m,e,d,p]=S.EV.tasks;const rec=mode=='rec';
+ const subs=` · <span style="color:#9C9CF0">2 subtasks ${I('expand_more',14)}</span>`;
+ const timed=t=>rec?`<span class="od">Missed</span> · ${range(t)}`:range(t);
+ const cap=rec?'#b07a1c':'#5b5bd6';
+ return evLab('ANYTIME','all_inclusive',2)+`<div class="spine any">${evRow(m,`<span class="od">Due yesterday</span> · Errands`,'#b07a1c')}${evRow(e,'Errands','#3a3e43')}</div>`
+ +evLab('AFTERNOON','light_mode',1)+`<div class="spine">${evRow(d,timed(d),cap)}</div>`
+ +evLab('EVENING','dark_mode',1)+`<div class="spine">${evRow(p,timed(p)+subs,cap)}<div class="vnow"><span class="np">8:00</span><span class="nt">Nothing else today</span><i></i></div></div>`};
+const evTomorrow=`<div class="lab">TOMORROW · FRIDAY${I('arrow_forward')}</div><div class="card evadd">${I('add')} Add something for tomorrow</div>`;
+const evBody=mode=>{const head=`${top}<div class="pad"><div class="vh"><h3>Thursday</h3><span class="mo">DECEMBER</span><button class="more" aria-label="Fold the week">${I('more_horiz')}</button></div>${strip(1)}<div class="vm">${moneyV('EV')}</div>`;
+ if(mode=='now')return head+`<div class="lab">LEFT FROM TODAY</div><div class="card evleft">${[['Pay Meralco','Errands'],['Call the dentist','Today'],['Pick up Mia from ballet','Today'],['Buy eggs','Errands']].map(([t,l])=>`<div><b>${t}</b><small>${l}</small></div>`).join('')}<div class="evbtns"><b>Move to tomorrow</b><em>Leave it</em></div></div>${evTomorrow}${recent(4)}</div>`;
+ if(mode=='rec')return head+evParts('rec')+`<div class="evl">${I('east')}<span>4 still open</span><b>Move to tomorrow</b><em>Leave it</em></div>${evTomorrow}${recent(4)}</div>`;
+ return head+evParts('plain')+recent(4)+`</div>`};
+document.querySelectorAll('.ph[data-eve]').forEach(ph=>{
+ ph.innerHTML=shell('EV',evBody(ph.dataset.eve),'v5 go').replace(/ data-(fab|close|mi|vx|vo|vok|week|ck|sub|sp)="[^"]*"/g,'');
+ ph.querySelectorAll('[data-r="per"]').forEach(b=>b.innerHTML=P(perDay(S.EV)));});
 }</script>
 </body>
 </html>
