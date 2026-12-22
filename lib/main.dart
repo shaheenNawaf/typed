@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_colors.dart';
@@ -36,6 +37,9 @@ class MainApp extends StatelessWidget {
           theme: _buildTheme(palette.light, Brightness.light, font),
           darkTheme: _buildTheme(palette.dark, Brightness.dark, font),
           themeMode: controller.mode,
+          // The note editor's own strings (it only needs them for links,
+          // which Typed does not offer, but it must never fail to find them).
+          localizationsDelegates: const [FlutterQuillLocalizations.delegate],
           // Embedded hosts (preview panes, odd webview shells) can report
           // bogus safe-area insets larger than the window itself, which
           // pushes the whole UI off-screen. Sanitize once, app-wide.

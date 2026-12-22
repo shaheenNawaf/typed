@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typed/models/note.dart';
@@ -260,14 +261,12 @@ void main() {
     // The checklist panel would only render the "- [ ]" line and drop the
     // paragraph; the regular editor keeps every line.
     expect(find.byKey(const ValueKey('checklist-add')), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is EditableText &&
-            w.controller.text.contains('Plan the trip first.'),
-      ),
-      findsOneWidget,
-    );
+    final doc = tester
+        .widget<QuillEditor>(find.byType(QuillEditor))
+        .controller
+        .document;
+    expect(doc.toPlainText(), contains('Plan the trip first.'));
+    expect(doc.toPlainText(), contains('Book flights'));
   });
 
   testWidgets('clearing an existing task deletes it with an Undo',

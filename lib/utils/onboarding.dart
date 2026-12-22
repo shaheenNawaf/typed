@@ -15,18 +15,24 @@ class OnboardingData {
 /// Title of the one short guide a new workspace starts with.
 const String kHowTypedWorksTitle = 'How Typed works';
 
+/// The short guide, written as the rich note it is: a heading per idea.
 const String kHowTypedWorksContent =
-    'Say it. Hold + and talk: "call Mama at 3, spent 180 on lunch". Tasks '
-    'land on Home at their time, spending lands in Finance.\n\n'
-    'Home is today. Up next is the next thing with a time. Swipe a task '
-    'right to finish it, left to move it to tomorrow. Tap ⋯ to fold the '
-    'week.\n\n'
-    'Steps inside a task. In a list, open ⋯ and Edit as text, then indent a '
-    'task two spaces under another: it becomes a step of that task.\n\n'
-    'Money until payday. Home shows what is left until your next payday. '
-    'Tap the money line to change payday or the budget.\n\n'
-    'Write anything. Tap + for a note or a list. In a note, Task starts a '
-    'task line and Image attaches a photo.\n\n'
+    '## Say it\n'
+    'Hold + and talk: "call Mama at 3, spent 180 on lunch". Tasks land on '
+    'Home at their time, spending lands in Finance.\n\n'
+    '## Home is today\n'
+    'Up next is the next thing with a time. Swipe a task right to finish '
+    'it, left to move it to tomorrow. Tap \u22ef to fold the week.\n\n'
+    '## Steps inside a task\n'
+    'In a list, open \u22ef and Edit as text, then indent a task two spaces '
+    'under another: it becomes a step of that task.\n\n'
+    '## Money until payday\n'
+    'Home shows what is left until your next payday. Tap the money line to '
+    'change payday or the budget.\n\n'
+    '## Write anything\n'
+    'Tap + for a note or a list. Just type, or start a line with - for a '
+    'bullet, [] for a task, # for a heading. Aa has bold, highlight and '
+    'more, and Image attaches a photo.\n\n'
     'The examples on Home go away once done, or clear them from Home.\n';
 
 /// Id suffix of the example task list a new workspace starts with.

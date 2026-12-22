@@ -8,7 +8,7 @@ import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
 import 'package:typed/widgets/editor_toolbar.dart';
-import 'package:typed/widgets/note_body_controller.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +133,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('body is plain text: what is typed is what is stored',
+  testWidgets('body is rich text: a typed # makes a heading, no marks kept',
       (tester) async {
     final now = DateTime.now();
     await seed(
@@ -151,27 +151,19 @@ void main() {
     await pumpHome(tester, surface: const Size(390, 844));
     await openNote(tester, 'Draft');
 
-    final contentField = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          (w.decoration?.hintText ?? '').startsWith('Start writing'),
-    );
-    await tester.enterText(contentField, '# Title\n\nSome **bold** text');
+    final q = tester.widget<QuillEditor>(find.byType(QuillEditor)).controller;
+    for (final ch in '# Title'.split('')) {
+      final at = q.selection.baseOffset;
+      q.replaceText(at, 0, ch, TextSelection.collapsed(offset: at + 1));
+      await tester.pump();
+    }
     await tester.pump();
-
-    final ctrl =
-        tester.widget<TextField>(contentField).controller!
-            as NoteBodyController;
-    expect(ctrl.content, '# Title\n\nSome **bold** text');
-
-    // One plain span: no hidden or restyled characters.
-    final root = ctrl.buildTextSpan(
-      context: tester.element(contentField),
-      style: null,
-      withComposing: false,
+    // The marker is gone from the text; the line is a heading.
+    expect(q.document.toPlainText(), 'Title\n');
+    expect(
+      q.document.toDelta().toJson().last['attributes'],
+      {'header': 1},
     );
-    expect(root.children, isNull);
-    expect(root.text, '# Title\n\nSome **bold** text');
 
     expectNoFlexOverflow(drainExceptions(tester));
   });

@@ -160,7 +160,7 @@ String contentPreview(String content, {int maxChars = 120}) {
       .replaceAll(RegExp(r'^\s*\|.*$', multiLine: true), '')
       .replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*>\s+', multiLine: true), '')
-      .replaceAll(RegExp(r'^\s*[-+]\s+', multiLine: true), '');
+      .replaceAll(RegExp(r'^\s*[-+•]\s+', multiLine: true), '');
   text = stripInlineMarkdown(text);
   text = text
       .replaceAll(RegExp(r'[\[\]]'), '')
@@ -192,7 +192,7 @@ String firstPreviewLine(String content) {
   var text = line
       .replaceAll(RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s*'), '')
       .replaceAll(RegExp(r'^#{1,6}\s+'), '')
-      .replaceAll(RegExp(r'^\s*[-+>]\s+'), '');
+      .replaceAll(RegExp(r'^\s*[-+>•]\s+'), '');
   text = stripInlineMarkdown(text);
   return text.replaceAll(RegExp(r'[\[\]]'), '').trim();
 }

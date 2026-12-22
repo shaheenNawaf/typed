@@ -131,7 +131,7 @@ void main() {
     await seedHome();
     await pumpHome(tester, surface: const Size(390, 844));
 
-    expect(find.text(weekdayName(HomeScreen.clock().weekday)), findsOneWidget);
+    expect(find.text(monthName(HomeScreen.clock().month)), findsOneWidget);
     // Capture lives behind +, not on the page.
     expect(find.text('What’s on your mind?'), findsNothing);
     // Nothing dated: undated tasks wait under Anytime.

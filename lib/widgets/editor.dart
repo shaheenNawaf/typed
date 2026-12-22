@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
@@ -24,6 +25,7 @@ import 'editor_toolbar.dart';
 import 'entry_sheet.dart';
 import 'image_picker_sheet.dart';
 import 'note_body_controller.dart';
+import 'rich_body.dart';
 import 'voice_memo_sheet.dart';
 import '../utils/notifications.dart';
 import '../voice/transcriber.dart';
@@ -88,6 +90,19 @@ class Editor extends StatefulWidget {
 class _EditorState extends State<Editor> {
   late TextEditingController _titleCtrl;
   late NoteBodyController _contentCtrl;
+
+  /// The rich text of a prose note. [_contentCtrl] mirrors its plain view
+  /// (and holds the images) for everything that reads lines.
+  QuillController? _quill;
+  RichShortcuts? _shortcuts;
+  StreamSubscription<DocChange>? _quillSub;
+
+  /// The note content the rich text was last loaded from or saved as; a
+  /// different content means it changed outside the editor.
+  String? _quillContent;
+
+  /// The "Aa" format row is open.
+  bool _formatOpen = false;
   final ScrollController _bodyScroll = ScrollController();
   late TextEditingController _newTagCtrl;
   final FocusNode _titleFocus = FocusNode();
@@ -169,6 +184,9 @@ class _EditorState extends State<Editor> {
     _descFocus.dispose();
     _titleCtrl.dispose();
     _contentCtrl.dispose();
+    _quillSub?.cancel();
+    _shortcuts?.dispose();
+    _quill?.dispose();
     _descCtrl.dispose();
     _newTagCtrl.dispose();
     _checklistAddCtrl.dispose();
@@ -244,8 +262,51 @@ class _EditorState extends State<Editor> {
 
   static final _checklistLine = RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s+');
 
+  /// Prose notes are rich text; lists and money keep their own views.
+  bool get _usesRich => !_isFinanceNote && !_isChecklistNote;
+
+  /// Loads the note into the rich editor, or reloads it after a change from
+  /// outside (a task ticked on Home, dictation, an image scan).
+  void _syncQuill() {
+    final note = widget.note;
+    if (note == null || note.content == _quillContent) return;
+    _quillContent = note.content;
+    final doc = Document.fromJson(note.doc);
+    final quill = _quill;
+    if (quill == null) {
+      _quill = QuillController(
+        document: doc,
+        selection: TextSelection.collapsed(offset: doc.length - 1),
+      );
+      _shortcuts = RichShortcuts(_quill!);
+    } else {
+      final at = quill.selection.baseOffset.clamp(0, doc.length - 1);
+      quill.document = doc;
+      quill.updateSelection(
+        TextSelection.collapsed(offset: at),
+        ChangeSource.silent,
+      );
+    }
+    _shortcuts!.listen();
+    _quillSub?.cancel();
+    _quillSub = _quill!.document.changes.listen((_) => _onRichEdit());
+  }
+
+  void _onRichEdit() {
+    final note = widget.note;
+    final quill = _quill;
+    if (note == null || quill == null || !mounted) return;
+    note.doc = quill.document.toDelta().toJson();
+    _quillContent = note.content;
+    _contentCtrl.content = note.content;
+    _syncContent();
+  }
+
   int get _wordCount {
-    final text = _contentCtrl.text.trim();
+    final text = (_usesRich && _quill != null
+            ? _quill!.document.toPlainText()
+            : _contentCtrl.text)
+        .trim();
     return text.isEmpty ? 0 : text.split(RegExp(r'\s+')).length;
   }
 
@@ -526,6 +587,7 @@ class _EditorState extends State<Editor> {
   @override
   Widget build(BuildContext context) {
     if (widget.note == null) return _emptyState();
+    if (_usesRich) _syncQuill();
 
     return CallbackShortcuts(
       bindings: {
@@ -553,12 +615,28 @@ class _EditorState extends State<Editor> {
               ),
               // The toolbar (task line, image, word count) is for prose; a
               // list has nothing for it to do.
-              if (!_isChecklistNote)
+              if (!_isChecklistNote) ...[
+                if (_formatOpen && _quill != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      _horizontalPad,
+                      0,
+                      _horizontalPad,
+                      6,
+                    ),
+                    child: FormatBar(
+                      controller: _quill!,
+                      onIndentChanged: () {},
+                    ),
+                  ),
                 EditorToolbar(
                   onAddTask: _insertTaskLine,
                   onImagePick: _openImagePicker,
+                  onFormat: () => setState(() => _formatOpen = !_formatOpen),
+                  formatOpen: _formatOpen,
                   wordCount: _wordCount,
                 ),
+              ],
             ],
           ],
         ),
@@ -1914,24 +1992,11 @@ class _EditorState extends State<Editor> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: TextField(
+                child: RichBody(
+                  controller: _quill!,
                   focusNode: _contentFocus,
-                  controller: _contentCtrl,
                   scrollController: _bodyScroll,
-                  onChanged: (_) => _syncContent(),
-                  maxLines: null,
-                  expands: true,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  textAlignVertical: TextAlignVertical.top,
-                  cursorColor: c.fg,
-                  style: bodyStyle,
-                  decoration: InputDecoration(
-                    hintText: 'Start writing…',
-                    hintStyle: bodyStyle.copyWith(color: c.muted),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.only(bottom: 16),
-                  ),
+                  bodyStyle: bodyStyle,
                 ),
               ),
               if (_contentCtrl.images.isNotEmpty) _buildAttachments(),
@@ -2073,6 +2138,18 @@ class _EditorState extends State<Editor> {
   /// Starts a task line (`- [ ] `) where the caret is: on its own line, so
   /// Home and Tasks pick it up.
   void _insertTaskLine() {
+    final quill = _quill;
+    if (_usesRich && quill != null) {
+      final current = quill.getSelectionStyle().attributes[Attribute.list.key];
+      quill.formatSelection(
+        current?.value == Attribute.unchecked.value ||
+                current?.value == Attribute.checked.value
+            ? Attribute.clone(Attribute.list, null)
+            : Attribute.unchecked,
+      );
+      _contentFocus.requestFocus();
+      return;
+    }
     final text = _contentCtrl.text;
     final sel = _contentCtrl.selection;
     final at = sel.isValid && sel.start >= 0 ? sel.start : text.length;

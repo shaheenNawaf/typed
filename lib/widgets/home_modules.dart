@@ -260,11 +260,11 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
   bool _tapped = false;
 
   String _dayName(int i, StripDay d) => switch (i) {
-        2 => 'Yesterday',
-        3 => 'Today',
-        4 => 'Tomorrow',
-        _ => '${kWeekdayNamesShort[d.day.weekday - 1]} ${d.day.day}',
-      };
+    2 => 'Yesterday',
+    3 => 'Today',
+    4 => 'Tomorrow',
+    _ => '${kWeekdayNamesShort[d.day.weekday - 1]} ${d.day.day}',
+  };
 
   String _caption() {
     final i = _selected;
@@ -350,7 +350,7 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
               Text(
                 kWeekdayNamesShort[d.day.weekday - 1].toUpperCase(),
                 style: TextStyle(
-                  fontSize: AppType.t10,
+                  fontSize: AppType.t10 * 1.15,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
                   color: today ? c.fg : c.muted,
@@ -367,8 +367,8 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
                   color: today
                       ? c.fg
                       : selected
-                          ? c.fg.withValues(alpha: 0.09)
-                          : c.fg.withValues(alpha: 0),
+                      ? c.fg.withValues(alpha: 0.09)
+                      : c.fg.withValues(alpha: 0),
                 ),
                 child: Text(
                   '${d.day.day}',
@@ -376,7 +376,9 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
                     fontSize: AppType.t15,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.3,
-                    color: today ? c.bg : c.fg.withValues(alpha: past ? 0.6 : 1),
+                    color: today
+                        ? c.bg
+                        : c.fg.withValues(alpha: past ? 0.6 : 1),
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -414,14 +416,14 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
   }
 
   Widget _dot(Color? fill, Color? ring) => Container(
-        width: 5,
-        height: 5,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: fill,
-          border: ring == null ? null : Border.all(color: ring, width: 1),
-        ),
-      );
+    width: 5,
+    height: 5,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: fill,
+      border: ring == null ? null : Border.all(color: ring, width: 1),
+    ),
+  );
 }
 
 // ── cutoff days ────────────────────────────────────────────────────────────
@@ -456,57 +458,57 @@ class CutoffDays extends StatelessWidget {
     final h = top == 0 ? 8.0 : 40.0;
     double heightOf(int v) => top == 0 ? 2 : 3 + (h - 3) * v / top;
     return SizedBox(
-          height: h,
-          child: Stack(
+      height: h,
+      child: Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < spentByDay.length; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: i > todayIndex
-                              ? Container(
-                                  width: 4,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: c.fg.withValues(alpha: 0.16),
-                                  ),
-                                )
-                              : Container(
-                                  height: spentByDay[i] == 0
-                                      ? 2
-                                      : heightOf(spentByDay[i]),
-                                  decoration: BoxDecoration(
-                                    color: spentByDay[i] == 0
-                                        ? c.fg.withValues(alpha: 0.14)
-                                        : i == todayIndex
-                                            ? c.fg
-                                            : c.fg.withValues(alpha: 0.45),
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                        ),
-                      ),
+              for (var i = 0; i < spentByDay.length; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: i > todayIndex
+                          ? Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: c.fg.withValues(alpha: 0.16),
+                              ),
+                            )
+                          : Container(
+                              height: spentByDay[i] == 0
+                                  ? 2
+                                  : heightOf(spentByDay[i]),
+                              decoration: BoxDecoration(
+                                color: spentByDay[i] == 0
+                                    ? c.fg.withValues(alpha: 0.14)
+                                    : i == todayIndex
+                                    ? c.fg
+                                    : c.fg.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
                     ),
-                ],
-              ),
-              if (allowance != null && top > 0)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: heightOf(allowance!),
-                  child: Container(
-                    height: 1,
-                    color: c.muted.withValues(alpha: 0.6),
                   ),
                 ),
             ],
           ),
+          if (allowance != null && top > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: heightOf(allowance!),
+              child: Container(
+                height: 1,
+                color: c.muted.withValues(alpha: 0.6),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -539,13 +541,14 @@ class HomePaydayEmpty extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HomeLabel(
-          'UNTIL PAYDAY',
-          trailing: toReview > 0 ? '$toReview to review' : null,
-          trailingIcon: false,
-          onTrailingTap: toReview > 0 ? onReview : null,
-          trailingSemantics: '$toReview payments to review',
-        ),
+        if (toReview > 0)
+          HomeLabel(
+            'UNTIL PAYDAY',
+            trailing: '$toReview to review',
+            trailingIcon: false,
+            onTrailingTap: onReview,
+            trailingSemantics: '$toReview payments to review',
+          ),
         HomeCard(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Column(
@@ -661,15 +664,15 @@ class HomeEmptySection extends StatelessWidget {
                           ),
                         ),
                         if (body != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          body!,
-                          style: TextStyle(
-                            fontSize: AppType.t13_5,
-                            height: 1.45,
-                            color: c.muted,
+                          const SizedBox(height: 4),
+                          Text(
+                            body!,
+                            style: TextStyle(
+                              fontSize: AppType.t13_5,
+                              height: 1.45,
+                              color: c.muted,
+                            ),
                           ),
-                        ),
                         ],
                       ],
                     ),
@@ -863,7 +866,11 @@ class _HomeCaptureBarState extends State<HomeCaptureBar> {
                 // the keyboard is dismissed.
                 onTapOutside: (_) =>
                     FocusManager.instance.primaryFocus?.unfocus(),
-                style: TextStyle(fontSize: AppType.t15, height: 1.35, color: c.fg),
+                style: TextStyle(
+                  fontSize: AppType.t15,
+                  height: 1.35,
+                  color: c.fg,
+                ),
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
@@ -1167,15 +1174,15 @@ class _HomeTodayState extends State<HomeToday> {
                           children: [
                             ?chip,
                             if (listName.toLowerCase() != 'today')
-                            Text(
-                              'in $listName',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: AppType.t12,
-                                color: c.muted,
+                              Text(
+                                'in $listName',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.t12,
+                                  color: c.muted,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ],
@@ -1928,15 +1935,14 @@ class HomePaydayCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HomeLabel(
-          'UNTIL PAYDAY',
-          trailing: toReview > 0 ? '$toReview to review' : 'Money',
-          trailingIcon: toReview == 0,
-          onTrailingTap: toReview > 0 ? (onReview ?? onOpen) : onOpen,
-          trailingSemantics: toReview > 0
-              ? '$toReview payments to review'
-              : 'Open Finance',
-        ),
+        if (toReview > 0)
+          HomeLabel(
+            'UNTIL PAYDAY',
+            trailing: '$toReview to review',
+            trailingIcon: false,
+            onTrailingTap: onReview ?? onOpen,
+            trailingSemantics: '$toReview payments to review',
+          ),
         HomeCard(
           onTap: onOpen,
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
@@ -2155,7 +2161,10 @@ class HomePaydaySummary extends StatelessWidget {
               ],
               if (detail.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(detail, style: TextStyle(fontSize: AppType.t13_5, color: c.muted)),
+                Text(
+                  detail,
+                  style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
+                ),
               ],
               const SizedBox(height: 12),
               Wrap(
@@ -2342,7 +2351,10 @@ class HomeWeekRecap extends StatelessWidget {
                         child: Text(
                           kWeekdayNames[i][0],
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: AppType.t10, color: c.muted),
+                          style: TextStyle(
+                            fontSize: AppType.t10,
+                            color: c.muted,
+                          ),
                         ),
                       ),
                     ],

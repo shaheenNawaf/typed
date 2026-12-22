@@ -73,6 +73,17 @@ class VoiceDraft {
 /// - money ("spent 250 on lunch", "grab 180") as expenses;
 /// - spoken commands: "new task …" (whatever follows is a task), "title is
 ///   …", "make it a list / note / expense".
+/// What was said as plain sentences, in the order it was said: the same
+/// clean-up as [shapeVoiceMemo] (ums, "scratch that", spoken commands)
+/// but nothing turned into a task. Dictating into a note "As written".
+String voiceAsWritten(String transcript) {
+  final command = _commands(cleanSpeech(transcript));
+  return [
+    for (final clause in _clauses(command.text))
+      _sentence(clause.replaceFirst(_taskMark, '').trim()),
+  ].where((s) => s.isNotEmpty).join(' ');
+}
+
 VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
   final date = now ?? DateTime.now();
   // Shape what was meant, not the ums and heys around it.

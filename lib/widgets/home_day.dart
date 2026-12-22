@@ -57,7 +57,7 @@ class HomeDayTitle extends StatelessWidget {
             child: Semantics(
               header: true,
               child: Text(
-                weekdayName(now.weekday),
+                monthName(now.month),
                 style: TextStyle(
                   fontSize: AppType.t28,
                   fontWeight: FontWeight.w700,
@@ -68,15 +68,17 @@ class HomeDayTitle extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            monthName(now.month).toUpperCase(),
-            style: TextStyle(
-              fontSize: AppType.t11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.9,
-              color: c.muted,
+          if (!weekOpen)
+            Text(
+              '${weekdayName(now.weekday).substring(0, 3)} ${now.day}'
+                  .toUpperCase(),
+              style: TextStyle(
+                fontSize: AppType.t11,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.9,
+                color: c.muted,
+              ),
             ),
-          ),
           if (onToggleWeek != null) ...[
             const SizedBox(width: 12),
             _WeekKey(open: weekOpen, onTap: onToggleWeek!),
@@ -862,7 +864,9 @@ class _NowLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final h = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    final time = '$h:${now.minute.toString().padLeft(2, '0')}';
+    final time =
+        '$h:${now.minute.toString().padLeft(2, '0')} '
+        '${now.hour < 12 ? 'AM' : 'PM'}';
     final free = next == null
         ? 'Nothing else today'
         // The start only: "Free until 2:00 PM", never the range.
@@ -871,23 +875,36 @@ class _NowLine extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 4, 4, 0),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: c.accent,
-              borderRadius: BorderRadius.circular(AppRadius.chip),
-            ),
-            child: Text(
-              time,
-              style: TextStyle(
-                fontSize: AppType.t12,
-                fontWeight: FontWeight.w600,
-                color: c.onAccent,
-                fontFeatures: const [FontFeature.tabularFigures()],
+          // On the spine, where the capsules sit: where "now" falls among
+          // the day's tasks.
+          Semantics(
+            label: 'Now, $time',
+            excludeSemantics: true,
+            child: SizedBox(
+              width: 48,
+              height: 20,
+              child: Center(
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: 0.22),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               free,

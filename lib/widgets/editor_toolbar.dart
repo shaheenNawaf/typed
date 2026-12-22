@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 
-/// The note's one row under the text: start a task line, attach an image,
-/// and the word count. Fixed height, nothing that expands, so the page
-/// above it never moves.
+/// The note's one row under the text: "Aa" (the format row), a task, an
+/// image, and the word count. Fixed height; the format row opens as its
+/// own fixed row above this one, never over the text.
 class EditorToolbar extends StatelessWidget {
   final VoidCallback onAddTask;
   final VoidCallback? onImagePick;
+  final VoidCallback? onFormat;
+  final bool formatOpen;
   final int wordCount;
 
   const EditorToolbar({
@@ -15,6 +17,8 @@ class EditorToolbar extends StatelessWidget {
     required this.onAddTask,
     required this.wordCount,
     this.onImagePick,
+    this.onFormat,
+    this.formatOpen = false,
   });
 
   @override
@@ -34,9 +38,31 @@ class EditorToolbar extends StatelessWidget {
         child: Row(
           children: [
             const SizedBox(width: 4),
+            if (onFormat != null)
+              Tooltip(
+                message: formatOpen ? 'Hide formatting' : 'Formatting',
+                child: InkWell(
+                  canRequestFocus: false,
+                  onTap: onFormat,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Aa',
+                      style: TextStyle(
+                        fontSize: AppType.t15,
+                        fontWeight: FontWeight.w600,
+                        color: formatOpen ? c.accent : c.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             _button(
               context,
-              Icons.check_box_outlined,
+              Icons.check_circle_outline_rounded,
               'Task',
               onAddTask,
             ),
@@ -78,6 +104,7 @@ class EditorToolbar extends StatelessWidget {
     return Tooltip(
       message: label == 'Task' ? 'Add a task line' : 'Attach an image',
       child: InkWell(
+        canRequestFocus: false,
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(

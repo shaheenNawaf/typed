@@ -216,6 +216,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
 
   /// Any edit in review: a late model draft must never overwrite it.
   bool _touched = false;
+
+  /// Dictating into a note: keep every sentence as text instead of
+  /// turning the task-like ones into checkboxes.
+  bool _asWritten = false;
   int _refineRun = 0;
 
   /// For the voice log: how long the model took, and the recogniser's text
@@ -384,7 +388,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
       final added = _transcript.length > mergeFrom
           ? _transcript.substring(mergeFrom).trim()
           : '';
-      if (added.isNotEmpty) _mergeTake(shapeVoiceMemo(added));
+      if (added.isNotEmpty) _mergeTake(shapeVoiceMemo(added), added);
       _transcriptCtrl.text = _transcript;
       setState(() => _phase = _Phase.review);
       return;
@@ -397,11 +401,11 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     _refine();
   }
 
-  void _mergeTake(VoiceDraft take) {
+  void _mergeTake(VoiceDraft take, String said) {
     _tasks.addAll(take.tasks.map(_TaskEdit.from));
     _spends.addAll(take.spends.map(_SpendEdit.new));
     _other = [..._other, ...take.other];
-    final extra = take.noteBody.trim();
+    final extra = _asWritten ? voiceAsWritten(said) : take.noteBody.trim();
     if (extra.isNotEmpty) {
       _body.text = [
         _body.text.trim(),
@@ -470,7 +474,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         ? VoiceKind.todo
         : VoiceKind.note;
     _title.text = draft.title;
-    _body.text = draft.noteBody;
+    _body.text = _asWritten ? voiceAsWritten(_transcript) : draft.noteBody;
     _titleEdited = false;
     _bodyEdited = false;
   }
@@ -506,6 +510,27 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         _body.text = _noteBodyFromReview();
       }
     });
+  }
+
+  void _setWritten(String value) {
+    final asWritten = value == 'text';
+    if (asWritten == _asWritten) return;
+    _touched = true;
+    setState(() {
+      _asWritten = asWritten;
+      if (!_bodyEdited) {
+        _body.text = asWritten
+            ? voiceAsWritten(_transcript)
+            : _noteBodyFromReview();
+      }
+    });
+  }
+
+  /// Dictating into a note and some of it sounded like tasks: offer to
+  /// keep it as written.
+  bool get _offerAsWritten {
+    final into = widget.appendTo;
+    return into != null && !into.isList && (_tasks.isNotEmpty || _asWritten);
   }
 
   /// A list that also logs money: the memo had both ("call Ate Joy at 4,
@@ -626,13 +651,14 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         content: content,
         tasks: todo ? _taskTexts : const [],
         taskItems: [
-          for (final t in _liveTasks)
-            VoiceTaskOut(
-              t.line,
-              t.remind && t.when != null && t.when!.at.isAfter(now)
-                  ? t.when!.at
-                  : null,
-            ),
+          if (!_asWritten)
+            for (final t in _liveTasks)
+              VoiceTaskOut(
+                t.line,
+                t.remind && t.when != null && t.when!.at.isAfter(now)
+                    ? t.when!.at
+                    : null,
+              ),
         ],
         appendToId: todo ? _appendToId : null,
         spends: _moneyOut,
@@ -1093,15 +1119,32 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
           children: [
             Expanded(
               child: widget.appendTo != null
-                  ? Text(
-                      'Adding to ${widget.appendTo!.title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.t13_5,
-                        fontWeight: FontWeight.w600,
-                        color: c.muted,
-                      ),
+                  ? Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Adding to ${widget.appendTo!.title}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.t13_5,
+                              fontWeight: FontWeight.w600,
+                              color: c.muted,
+                            ),
+                          ),
+                        ),
+                        if (_offerAsWritten) ...[
+                          const SizedBox(width: 8),
+                          QuietChoice(
+                            value: _asWritten ? 'text' : 'tasks',
+                            onChanged: _setWritten,
+                            options: const {
+                              'tasks': 'As tasks',
+                              'text': 'As written',
+                            },
+                          ),
+                        ],
+                      ],
                     )
                   : QuietChoice(
                       value: _kind.name,

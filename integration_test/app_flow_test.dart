@@ -135,7 +135,7 @@ void main() {
       (tester) async {
     await launch(tester, tab: 'home');
 
-    expect(find.text(kWeekdayNames[noon.weekday - 1]), findsOneWidget);
+    expect(find.text(monthName(noon.month)), findsOneWidget);
     expect(find.text('UP NEXT'), findsOneWidget);
     expect(find.text('Pick up the parcel'), findsWidgets);
 

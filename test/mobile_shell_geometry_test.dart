@@ -14,6 +14,8 @@ import 'package:typed/widgets/mobile_nav.dart';
 /// initialize never completes against unmocked channels, which stalled the
 /// shell on its loading screen and made earlier diagnostics report a
 /// mobile layout that was never actually reached.
+final _months = [for (var m = 1; m <= 12; m++) monthName(m)];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -78,7 +80,7 @@ void main() {
       // stay invisible in renderers whose animation clock is frozen).
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && kWeekdayNames.contains(w.data),
+          (w) => w is Text && _months.contains(w.data),
         ),
         findsOneWidget,
       );
@@ -92,7 +94,7 @@ void main() {
       );
 
       final greeting = find.byWidgetPredicate(
-        (w) => w is Text && kWeekdayNames.contains(w.data),
+        (w) => w is Text && _months.contains(w.data),
       ).first;
       expect(
         tester.getTopLeft(greeting).dy,
