@@ -70,29 +70,6 @@ class _SheetHeader extends StatelessWidget {
   }
 }
 
-/// The solid ink key for a sheet's one primary action.
-class _InkButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onPressed;
-
-  const _InkButton({required this.label, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: c.accent,
-        foregroundColor: c.onAccent,
-        minimumSize: const Size(88, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
-      ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-    );
-  }
-}
-
 /// A soft note under the controls: what the choice means in practice.
 class _Hint extends StatelessWidget {
   final IconData icon;
@@ -189,7 +166,7 @@ class _PaydaySheetState extends State<_PaydaySheet> {
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),
-                _InkButton(
+                InkButton(
                   label: 'Save',
                   onPressed: () => Navigator.pop(context, _picked),
                 ),
@@ -458,7 +435,7 @@ class _BudgetSheetState extends State<_BudgetSheet> {
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 8),
-                _InkButton(label: 'Save', onPressed: _save),
+                InkButton(label: 'Save', onPressed: _save),
               ],
             ),
           ],

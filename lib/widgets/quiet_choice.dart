@@ -71,3 +71,28 @@ class QuietChoice extends StatelessWidget {
     );
   }
 }
+
+/// The solid ink key for a sheet's one primary action.
+class InkButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+
+  const InkButton({super.key, required this.label, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        minimumSize: const Size(88, 44),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+      ),
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+    );
+  }
+}
