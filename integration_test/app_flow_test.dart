@@ -171,7 +171,8 @@ void main() {
       'Water the plants',
     );
     await frames(tester, 300);
-    await tester.tap(find.byTooltip('Add as task'));
+    // The Tasks page behind the sheet has an "Add task" of its own.
+    await tester.tap(find.byTooltip('Add task').last);
     await frames(tester, 1500);
     expect(find.text('Water the plants'), findsWidgets);
   });

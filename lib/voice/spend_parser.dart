@@ -68,6 +68,16 @@ final _notSpent = RegExp(
   r"\b(?:need|needs|needed|bring|prepare|save|saving|budget|owe|owes|borrow|lend|lent|ask(?:ed)? for)\b",
   caseSensitive: false,
 );
+/// "utang ni Jon 500", "Jon owes me 500": a debt, not spending, unless it
+/// is being paid off ("bayad utang 500").
+final _debt = RegExp(
+  r"\b(?:utang|inutang|pautang|hiram|hiniram|pinahiram|owes?|owed)\b",
+  caseSensitive: false,
+);
+final _debtPaid = RegExp(
+  r"\b(?:paid|bayad|nagbayad|binayaran|bayaran)\b",
+  caseSensitive: false,
+);
 final _spentWord = RegExp(
   r"\b(?:spent|paid|bought|cost|costs|got paid|received|earned)\b",
   caseSensitive: false,
@@ -83,6 +93,7 @@ List<VoiceSpend> parseSpends(String input) {
   // "two hundred fifty pesos" → "250 pesos": recognisers don't always
   // write numbers as digits. Only used for money, never the memo text.
   final clause = wordsToDigits(input);
+  if (_debt.hasMatch(clause) && !_debtPaid.hasMatch(clause)) return const [];
   final found = <(RegExpMatch, String)>[];
   final words = clause.trim().split(RegExp(r'\s+'));
   for (final m in _amount.allMatches(clause)) {
@@ -97,8 +108,9 @@ List<VoiceSpend> parseSpends(String input) {
     final short = words.length <= 5;
     if (!hasCurrency && !hasVerb && !short) continue;
     // "bought one for 450", "2 at 99 each": a count, the price comes next.
+    // Not "250 at 1pm": that is a time.
     if (RegExp(
-      r'^\s*(?:pcs?|pieces?|x)?\s*(?:for|at|@)\s*(?:₱|php|\$)?\s*\d',
+      r'^\s*(?:pcs?|pieces?|x)?\s*(?:for|at|@)\s*(?:₱|php|\$)?\s*\d+(?![\d:]|\s*[ap]\.?m\b)',
       caseSensitive: false,
     ).hasMatch(after)) {
       continue;

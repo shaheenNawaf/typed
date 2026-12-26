@@ -10,6 +10,7 @@ import 'package:typed/utils/note_storage.dart';
 import 'package:typed/utils/date_format.dart';
 import 'package:typed/widgets/home_day.dart';
 import 'package:typed/widgets/home_modules.dart';
+import 'package:typed/widgets/voice_memo_sheet.dart';
 import 'package:typed/widgets/mobile_nav.dart';
 import 'package:typed/widgets/sidebar.dart';
 import 'package:typed/widgets/editor.dart';
@@ -306,7 +307,7 @@ void main() {
     expect(todo.content, '- [x] Buy eggs\n');
   });
 
-  testWidgets('money typed in the capture box offers to log itself',
+  testWidgets('money typed in the capture box logs itself on save',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
@@ -322,23 +323,130 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'grab 180');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Log ₱180 · Transport'), findsOneWidget);
+    expect(find.text('Transport · Today'), findsOneWidget);
+    expect(find.text('₱180'), findsOneWidget);
 
-    await tester.tap(find.text('Log ₱180 · Transport'));
+    await tester.tap(find.byTooltip('Log money'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Log ₱180 · Transport'), findsNothing);
+    expect(find.text('Transport · Today'), findsNothing);
     final saved = (await NoteStorage().loadResult()).items;
     final entries = saved.expand((n) => n.amounts).toList();
     expect(entries.length, 1);
     expect(entries.single.amount, 18000);
     expect(entries.single.category, 'Transport');
-    // Plain words never offer to log anything.
+    // Plain words are never money.
     await tester.pump(const Duration(milliseconds: 500));
     await openQuickAdd(tester);
     await tester.enterText(find.byType(TextField).first, 'call mom');
     await tester.pump();
-    expect(find.textContaining('Log ₱'), findsNothing);
+    expect(find.text('Money'), findsNothing);
+    expect(find.byTooltip('Add task'), findsOneWidget);
+  });
+
+  testWidgets('one typed line can be a task and money, with one Undo',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarded_v1': true,
+      'onboarding_flow_complete_v1': true,
+      'shell_state_v1': '{"filter":"home","tab":"home"}',
+    });
+    await NoteStorage().save([
+      Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
+    ]);
+    await pumpHome(tester, surface: const Size(390, 844));
+
+    await openQuickAdd(tester);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'lunch 250 and call the bank',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Got it: 1 task, 1 expense'), findsOneWidget);
+    expect(find.text('Both'), findsOneWidget);
+    expect(find.text('Call the bank'), findsOneWidget);
+    expect(find.text('₱250'), findsOneWidget);
+    // The sheet hugs its cards instead of filling the screen.
+    expect(tester.getSize(find.byType(TypeSheet)).height, lessThan(520));
+    // Enter accepts the guess.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump(const Duration(milliseconds: 600));
+    var saved = (await NoteStorage().loadResult()).items;
+    expect(saved.expand((n) => n.amounts).single.amount, 25000);
+    expect(
+      saved.singleWhere((n) => n.title == 'Inbox').content,
+      '- [ ] Call the bank\n',
+    );
+
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Undo'));
+    await tester.pump(const Duration(milliseconds: 600));
+    saved = (await NoteStorage().loadResult()).items;
+    expect(saved.expand((n) => n.amounts), isEmpty);
+    expect(saved.where((n) => n.title == 'Inbox'), isEmpty);
+  });
+
+  testWidgets('the typing sheet fits a small phone with the keyboard up',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarded_v1': true,
+      'onboarding_flow_complete_v1': true,
+      'shell_state_v1': '{"filter":"home","tab":"home"}',
+    });
+    await NoteStorage().save([
+      Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
+    ]);
+    await pumpHome(tester, surface: const Size(360, 640));
+    await openQuickAdd(tester);
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 290 * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'lunch 250, coffee 120 and call the bank tomorrow and text mama friday',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.takeException(), isNull);
+    // The save key stays above the keyboard.
+    final save = find.byIcon(Icons.check_rounded).last;
+    expect(tester.getBottomLeft(save).dy, lessThan(640 - 290));
+  });
+
+  testWidgets('one tap overrides what the capture box guessed',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarded_v1': true,
+      'onboarding_flow_complete_v1': true,
+      'shell_state_v1': '{"filter":"home","tab":"home"}',
+    });
+    await NoteStorage().save([
+      Note(id: 'n', title: 'Plain', content: 'words', tags: const []),
+    ]);
+    await pumpHome(tester, surface: const Size(390, 844));
+
+    await openQuickAdd(tester);
+    final field = find.byType(TextField).first;
+    await tester.enterText(field, 'passport photos');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byTooltip('Save note'), findsOneWidget);
+    await tester.tap(find.text('Task').last);
+    await tester.pump();
+    // The keyboard stays up through the tap.
+    expect(tester.testTextInput.isVisible, isTrue);
+    // The choice holds while the line grows.
+    await tester.enterText(field, 'passport photos and frame');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Add task'));
+    await tester.pump(const Duration(milliseconds: 600));
+    final saved = (await NoteStorage().loadResult()).items;
+    expect(
+      saved.singleWhere((n) => n.title == 'Inbox').content,
+      '- [ ] Passport photos and frame\n',
+    );
   });
 
   testWidgets('today says so when nothing is waiting', (tester) async {
@@ -364,11 +472,13 @@ void main() {
     await openQuickAdd(tester);
     final field = find.widgetWithText(TextField, 'What’s on your mind?');
     await tester.enterText(field, 'Call the landlord');
-    // The task / save keys scale in once there is text.
+    // The save key fades in once there is text.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Add as task'));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byTooltip('Add task'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600)); // the sheet leaves
+    await tester.pump();
     expect(find.text('Call the landlord'), findsOneWidget);
     expect(find.textContaining('Added to Inbox'), findsOneWidget);
 

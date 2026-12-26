@@ -775,39 +775,17 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  /// + → Task: the one-line capture box in a sheet. The task key files a
-  /// task, Enter keeps a note, and money typed in ("grab 180") offers to
-  /// log itself.
-  void _openQuickAdd() {
-    final c = context.colors;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: c.surface,
-      builder: (sheet) {
-        void done(VoidCallback then) {
-          Navigator.of(sheet).pop();
-          then();
-        }
-
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            16 + MediaQuery.viewInsetsOf(sheet).bottom,
-          ),
-          child: HomeCaptureBar(
-            autofocus: true,
-            onAddTask: (text) => done(() => _captureTask(text)),
-            onSaveNote: (text) => done(() => _captureNote(text)),
-            onLogSpends: (spends) => done(() => _logVoiceSpends(spends)),
-            currency: _financeCurrency != 'all' ? _financeCurrency : 'PHP',
-          ),
-        );
-      },
-    );
-  }
+  /// + → Task: type a line and it sorts itself into a task, money or a note
+  /// (the voice sheet, with a keyboard).
+  void _openQuickAdd() => TypeSheet.show(
+    context,
+    currencySymbol: currencySymbol(
+      _financeCurrency != 'all' ? _financeCurrency : 'PHP',
+    ),
+    onAddTasks: (tasks, spends) => _captureTasks(tasks, spends: spends),
+    onLogSpends: _logVoiceSpends,
+    onSaveNote: _captureNote,
+  );
 
   /// Home capture -> a new note. A short single line becomes the title; a
   /// longer thought keeps its full text as the body under a trimmed title.
@@ -3743,7 +3721,10 @@ class _HomeScreenState extends State<HomeScreen>
       reminders: NotificationService.instance.taskReminderKeys.value,
       onOpen: (item) => _selectNote(item.note.id),
       onViewAll: () => _onTabChanged('tasks'),
-      onAdd: (text) => _captureTask(text, when: SpokenWhen(tomorrow)),
+      onAdd: (text) => _captureTasks(
+        [VoiceTask(text, SpokenWhen(tomorrow))],
+        added: 'Added to tomorrow',
+      ),
     );
     // The timeline stays at every hour (docs/home-redesign/final,
     // "Evening"); the evening only adds help under it: one line to move
@@ -4134,9 +4115,13 @@ class _HomeScreenState extends State<HomeScreen>
     return body == null ? 'Voice memo' : 'Voice memo · $body';
   }
 
-  /// Home capture -> a task on the Inbox list (created on first use),
-  /// dated [when] if given (tomorrow's add row).
-  void _captureTask(String text, {SpokenWhen? when}) {
+  /// Home capture -> tasks on the Inbox list (created on first use). Money
+  /// typed on the same line is logged too, under the same Undo.
+  void _captureTasks(
+    List<VoiceTask> tasks, {
+    List<VoiceSpend> spends = const [],
+    String? added,
+  }) {
     Note? inbox;
     for (final n in notes) {
       if (n.type == 'todo' &&
@@ -4157,26 +4142,38 @@ class _HomeScreenState extends State<HomeScreen>
           type: 'todo',
         );
     final previous = target.content;
-    final line =
-        '- [ ] ${withTaskDate(text.replaceAll('\n', ' ').trim(), when)}';
+    final lines = [
+      for (final t in tasks)
+        '- [ ] ${withTaskDate(t.text.replaceAll('\n', ' ').trim(), t.when)}',
+    ];
     setState(() {
       if (created) notes.insert(0, target);
       target.content = previous.isEmpty || previous.endsWith('\n')
-          ? '$previous$line\n'
-          : '$previous\n$line\n';
+          ? '$previous${lines.join('\n')}\n'
+          : '$previous\n${lines.join('\n')}\n';
       target.updatedAt = DateTime.now();
     });
     _persistNow();
+    final money = _logVoiceSpends(spends, quiet: true);
     _showSnackBar(
-      when == null ? 'Added to Inbox' : 'Added to tomorrow',
-      // Undo removes only the line this capture added — restoring a
+      [
+        added ??
+            (lines.length == 1
+                ? 'Added to Inbox'
+                : '${lines.length} tasks added to Inbox'),
+        if (money != null) money.short,
+      ].join(' · '),
+      // Undo removes only the lines this capture added — restoring a
       // snapshot would also wipe tasks added or ticked since.
       onUndo: () {
+        money?.undo();
         setState(() {
-          final lines = target.content.split('\n');
-          final i = lines.lastIndexOf(line);
-          if (i != -1) lines.removeAt(i);
-          target.content = lines.join('\n');
+          final all = target.content.split('\n');
+          for (final line in lines.reversed) {
+            final i = all.lastIndexOf(line);
+            if (i != -1) all.removeAt(i);
+          }
+          target.content = all.join('\n');
           final leftover = target.content.trim().isEmpty;
           if (created && leftover) {
             notes.removeWhere((n) => n.id == target.id);

@@ -76,7 +76,9 @@ void main() {
     await tester.enterText(field, text);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Add as task'));
+    await tester.tap(find.text('Task').last);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add task'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
   }

@@ -12,6 +12,7 @@ import '../utils/task_dates.dart' show taskWhenMeta;
 import '../utils/task_icon.dart';
 import '../voice/spend_parser.dart';
 import '../voice/transcriber.dart';
+import '../voice/typed_capture.dart';
 import '../voice/voice_feedback.dart';
 import '../voice/voice_highlight.dart';
 import '../voice/voice_shaper.dart';
@@ -21,6 +22,8 @@ import 'home_modules.dart';
 import 'mobile_nav.dart';
 import 'quiet_choice.dart';
 import 'task_row.dart';
+
+part 'type_sheet.dart';
 
 /// An existing to-do list a voice memo's tasks can be added to.
 class VoiceListTarget {

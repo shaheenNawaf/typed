@@ -261,7 +261,7 @@ void main() {
         'grab 180',
       );
       await shot(tester, '${mode}_capture');
-      await tester.tap(find.textContaining('Log ').first);
+      await tester.tap(find.byTooltip('Log money'));
       await frames(tester, 900);
       await shot(tester, '${mode}_logged');
     });
