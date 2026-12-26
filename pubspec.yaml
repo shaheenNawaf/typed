@@ -40,3 +40,8 @@ flutter:
     # Explicit single file: the other branding SVGs are design sources and
     # live in design/, not shipped in the bundle.
     - assets/branding/typed-mark.svg
+    # The introduction's sounds, all CC0 (assets/sounds/CREDITS.md).
+    - assets/sounds/tap.wav
+    - assets/sounds/click.wav
+    - assets/sounds/pop-1.wav
+    - assets/sounds/pop-2.wav

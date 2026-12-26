@@ -11,8 +11,11 @@ import 'package:typed/theme/theme_controller.dart';
 import 'package:typed/utils/note_storage.dart';
 import 'package:typed/utils/onboarding.dart';
 import 'package:typed/voice/transcriber.dart';
+import 'package:typed/widgets/brand_mark.dart';
 import 'package:typed/widgets/settings_sheet.dart';
+import 'package:typed/widgets/the_dot.dart';
 import 'package:typed/widgets/voice_memo_sheet.dart';
+import 'package:typed/widgets/workspace_header.dart';
 import 'package:typed/widgets/workspace_sheet.dart';
 
 /// A phone that cannot listen.
@@ -171,6 +174,110 @@ void main() {
     expect(prefs.getInt('updates_seen_build_v1'), 14);
   });
 
+  // The mark in Home's header, and whether its full stop is drawn.
+  Finder mark() => find.descendant(
+    of: find.byType(WorkspaceHeader),
+    matching: find.byType(BrandMark),
+  );
+  bool stop(WidgetTester tester) =>
+      tester.widget<BrandMark>(mark()).accent == null;
+
+  testWidgets('leaving: the dot lands as the full stop of Home', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpApp(tester);
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    expect(stop(tester), isFalse);
+
+    // Home is in use at once, through what is left of the introduction.
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.text('Search').hitTestable(), findsOneWidget);
+
+    Offset? at;
+    double? r;
+    var frames = 0;
+    while (find.byType(OnboardingScreen).evaluate().isNotEmpty) {
+      expect(stop(tester), isFalse);
+      for (final d in tester.stateList<DotActorState>(find.byType(DotActor))) {
+        if (!d.widget.eyes || !d.has) continue;
+        at = (d.context.findRenderObject()! as RenderBox).localToGlobal(
+          d.spot.at,
+        );
+        r = d.spot.r;
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(++frames, lessThan(60));
+    }
+    final to =
+        tester.getTopLeft(mark()) +
+        BrandMark.stopAt * tester.getSize(mark()).width;
+    expect((at! - to).distance, lessThan(1));
+    expect(r, closeTo(BrandMark.stopRadius * 20, 0.2));
+    expect(stop(tester), isTrue);
+    expect(tester.takeException(), isNull);
+    await settle(tester);
+  });
+
+  testWidgets('back while it is leaving is for Home, not the intro', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpApp(tester);
+    await tap(tester, find.text('Next'));
+    await tester.tap(find.text('Skip'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('into a note and straight back: two headers for a moment', (
+    tester,
+  ) async {
+    await pumpForSettings(tester, [plain()], size: roomy);
+    await tester.tap(find.text('Existing'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+    expect(mark(), findsNWidgets(2));
+    await settle(tester);
+    expect(mark(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with reduced motion Home is simply there', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    SharedPreferences.setMockInitialValues({});
+    await pumpApp(tester);
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(stop(tester), isTrue);
+    await settle(tester);
+  });
+
+  testWidgets('on a wide screen, without the mark, it only fades', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpApp(tester, size: const Size(1280, 800));
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await settle(tester);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('payday and budget from the intro are kept', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await pumpApp(tester);
@@ -326,9 +433,7 @@ void main() {
   testWidgets('money on the example list is kept when it retires', (
     tester,
   ) async {
-    await pumpHome(tester, [
-      spentOn((e) => e.replaceAll('- [ ]', '- [x]')),
-    ]);
+    await pumpHome(tester, [spentOn((e) => e.replaceAll('- [ ]', '- [x]'))]);
 
     final note = (await stored()).single;
     expect(note.content.trim(), isEmpty);
@@ -436,25 +541,22 @@ void main() {
   });
 
   for (final wide in [true, false]) {
-    testWidgets(
-      'a first day ${wide ? 'on a wide screen' : 'on a phone'}: '
-      'the + example ${wide ? 'is left out' : 'is there'}',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        await pumpApp(
-          tester,
-          size: wide ? const Size(1280, 900) : const Size(390, 844),
-        );
-        await tap(tester, find.text('Skip'));
+    testWidgets('a first day ${wide ? 'on a wide screen' : 'on a phone'}: '
+        'the + example ${wide ? 'is left out' : 'is there'}', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await pumpApp(
+        tester,
+        size: wide ? const Size(1280, 900) : const Size(390, 844),
+      );
+      await tap(tester, find.text('Skip'));
 
-        expect(find.text('Swipe me right to finish'), findsOneWidget);
-        expect(
-          find.text('Tap + and type what’s on your mind'),
-          wide ? findsNothing : findsOneWidget,
-        );
-        expect(find.text('Hold + and say what’s on your mind'), findsNothing);
-      },
-    );
+      expect(find.text('Swipe me right to finish'), findsOneWidget);
+      expect(
+        find.text('Tap + and type what’s on your mind'),
+        wide ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('Hold + and say what’s on your mind'), findsNothing);
+    });
   }
 
   testWidgets('a replay sets a new budget in the money’s own currency', (
@@ -512,8 +614,7 @@ void main() {
 
     // Only the formatting changes, so the plain view reads as it did.
     final live =
-        ((tester.state(find.byType(HomeScreen)) as dynamic).notes
-                as List<Note>)
+        ((tester.state(find.byType(HomeScreen)) as dynamic).notes as List<Note>)
             .single;
     final plainView = live.content;
     live.doc = [
@@ -571,7 +672,9 @@ void main() {
     );
   });
 
-  testWidgets('a replay opens with the current payday selected', (tester) async {
+  testWidgets('a replay opens with the current payday selected', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     await pumpForSettings(tester, [plain()], prefs: settings);
     await fromSettings(tester, 'Replay introduction');

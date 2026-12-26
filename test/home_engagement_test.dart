@@ -90,6 +90,42 @@ void main() {
     expect(prefs.getString('home_done_today_v1'), contains('only one'));
   });
 
+  testWidgets('Undo right after a tick brings the task back for good',
+      (tester) async {
+    await pumpHome(tester, [list('- [ ] only one — ${dayLabel()}\n')]);
+    await tester.tap(find.bySemanticsLabel('Complete only one'));
+    // Still tidying away: the row leaves 1.2 s after the tick.
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.tap(find.text('Undo'));
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final row = find.ancestor(
+      of: find.text('only one'),
+      matching: find.byType(SizeTransition),
+    );
+    expect(tester.getSize(row.first).height, 54);
+    expect(find.bySemanticsLabel('Complete only one'), findsOneWidget);
+  });
+
+  testWidgets('a tick with reduced motion lays out cleanly', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpHome(tester, [
+      list('- [ ] first — ${dayLabel()}\n- [ ] second — ${dayLabel()}\n'),
+    ]);
+    await tester.tap(find.bySemanticsLabel('Complete first'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('1 done · first'), findsOneWidget);
+  });
+
   testWidgets('the next timed task is the Up next card, with a countdown',
       (tester) async {
     final now = DateTime.now();

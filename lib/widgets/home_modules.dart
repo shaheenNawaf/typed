@@ -11,6 +11,7 @@ import '../theme/app_motion.dart';
 import '../utils/cutoff.dart';
 import '../utils/date_format.dart';
 import '../utils/finance_utils.dart';
+import 'ease_size.dart';
 import 'quiet_choice.dart';
 import 'task_row.dart';
 
@@ -300,8 +301,8 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
               Expanded(child: _cell(context, i, maxSpent)),
           ],
         ),
-        AnimatedSize(
-          duration: AppMotion.duration(context, AppMotion.fast),
+        EaseSize(
+          duration: AppMotion.fast,
           alignment: Alignment.topCenter,
           child: !_tapped
               ? const SizedBox(width: double.infinity)

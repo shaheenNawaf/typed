@@ -36,6 +36,7 @@ import '../widgets/settings_sheet.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/note_list.dart';
 import '../widgets/payday_sheets.dart';
+import '../widgets/ease_size.dart';
 import '../widgets/editor.dart';
 import '../widgets/mobile_nav.dart';
 import '../widgets/template_picker_sheet.dart';
@@ -168,6 +169,12 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// The introduction was opened from Settings, not by a first launch.
   bool _introReplay = false;
+
+  /// The introduction on its way out, over a Home that is already in use:
+  /// its dot flies to the full stop of the header's mark.
+  bool _introLeaving = false;
+  GlobalKey _introKey = GlobalKey();
+  BuildContext? _markAt;
 
   /// Releases not looked at yet: Home's row, for a few days after an update.
   static const _updatesSeenKey = 'updates_seen_build_v1'; // int
@@ -2112,6 +2119,8 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _introReplay = true;
       _onboardingOpen = true;
+      _introLeaving = false;
+      _introKey = GlobalKey();
     });
   }
 
@@ -2126,6 +2135,7 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _onboardingOpen = false;
       _introReplay = false;
+      _introLeaving = !MediaQuery.disableAnimationsOf(context);
       if (payday != null) _payday = payday;
       if (budget != null) _cutoffBudget = cutoffBudget;
       if (first) _updates = const [];
@@ -2922,15 +2932,20 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
     }
-    if (_onboardingOpen) {
-      return OnboardingScreen(
-        onFinish: _completeOnboarding,
-        initialPayday: _payday,
-        initialBudget: _cutoffBudget,
-        currency: _budgetCurrency(HomeScreen.clock()),
-        now: HomeScreen.clock(),
-      );
-    }
+    final introduction = _onboardingOpen || _introLeaving
+        ? OnboardingScreen(
+            key: _introKey,
+            onFinish: _completeOnboarding,
+            initialPayday: _payday,
+            initialBudget: _cutoffBudget,
+            currency: _budgetCurrency(HomeScreen.clock()),
+            now: HomeScreen.clock(),
+            leaving: _introLeaving,
+            landing: () => _markAt,
+            onLeft: () => setState(() => _introLeaving = false),
+          )
+        : null;
+    if (_onboardingOpen) return introduction!;
     return CallbackShortcuts(
       bindings: {
         // Ctrl/Cmd+N now matches the palette's "New blank note — Ctrl N"
@@ -2964,6 +2979,7 @@ class _HomeScreenState extends State<HomeScreen>
                 onDismiss: _closeCommandPalette,
               ),
             ),
+          if (introduction != null) Positioned.fill(child: introduction),
         ],
       ),
     );
@@ -3026,6 +3042,8 @@ class _HomeScreenState extends State<HomeScreen>
       // Phones navigate from the dock (swipe up); no corner hamburger.
       onMenu: null,
       onOpenCommandPalette: _openCommandPalette,
+      onMark: (at) => _markAt = at,
+      markStop: !_introLeaving,
     );
   }
 
@@ -3326,8 +3344,8 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
         ),
-        bottomNavigationBar: AnimatedSize(
-          duration: AppMotion.duration(context, AppMotion.page),
+        bottomNavigationBar: EaseSize(
+          duration: AppMotion.page,
           curve: AppMotion.emphasized,
           child: _showEditor
               ? const SizedBox.shrink()

@@ -18,6 +18,7 @@ import '../voice/voice_feedback.dart';
 import '../voice/voice_highlight.dart';
 import '../voice/voice_shaper.dart';
 import '../voice/when_parser.dart';
+import 'ease_size.dart';
 import 'entry_sheet.dart' show kDefaultCategories;
 import 'home_modules.dart';
 import 'mobile_nav.dart';
@@ -2121,10 +2122,15 @@ class _LitText extends StatelessWidget {
   final List<(int, int, Color)> marks;
   final TextStyle style;
 
+  /// Only the first [shown] letters are drawn; the text is laid out whole,
+  /// so nothing moves as they arrive.
+  final int? shown;
+
   const _LitText({
     required this.span,
     required this.marks,
     required this.style,
+    this.shown,
   });
 
   @override
@@ -2146,14 +2152,42 @@ class _LitText extends StatelessWidget {
             ))
               (b.toRect(), color),
         ];
+        final clip = shown == null
+            ? null
+            : _ShownClipper([
+                if (shown! > 0)
+                  for (final b in painter.getBoxesForSelection(
+                    TextSelection(baseOffset: 0, extentOffset: shown!),
+                  ))
+                    b.toRect(),
+              ]);
         painter.dispose();
+        final words = Text.rich(span, style: style);
         return CustomPaint(
           painter: _MarkPainter(rects),
-          child: Text.rich(span, style: style),
+          child: clip == null ? words : ClipPath(clipper: clip, child: words),
         );
       },
     );
   }
+}
+
+class _ShownClipper extends CustomClipper<Path> {
+  final List<Rect> rects;
+
+  const _ShownClipper(this.rects);
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    for (final r in rects) {
+      path.addRect(r);
+    }
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_ShownClipper old) => true;
 }
 
 class _MarkPainter extends CustomPainter {

@@ -80,6 +80,7 @@ with `SpringSimulation`.
 | default spatial | 0.8 / 380 | Rows making room, the voice sheet growing out of + |
 | slow spatial | 0.8 / 200 | Rings and progress filling |
 | standard fast spatial | 0.9 / 1400 | Heights collapsing, sheets closing (no visible bounce) |
+| jelly | 0.32 / 620 | The dot's body when it lands. Nothing else. |
 | effects | ease-out `Cubic(0.23, 1, 0.32, 1)`, 150 to 230 ms | Colour, opacity, the strike line. Never bounces. |
 
 Rules: presses squeeze to 0.92 to 0.98 in 90 ms and spring back; nothing scales from 0
@@ -117,6 +118,40 @@ chip. They never need a tap: no chevrons, no folding.
 **Now line.** An accent pill "10:20" on the spine with "Free until 2:00 PM" (t13.5) and
 a hairline. Money spent by voice sits under it as a green dot.
 
+**The dot.** The full stop of `t.` comes alive in the introduction, and only there. It is
+small, always the accent, with two eyes; it hops on an arc, squashes when it lands (jelly)
+and looks where it is going. It never covers anything there is to read, never blocks a
+tap, never comments on anyone's money, and any touch sends it straight to its last place.
+Not on Home: a finished-day version was built and rejected on 2026-12-25.
+
+There is one dot, and it is always on screen. The introduction's pages don't slide: the old
+words fade where they are, the dot crosses to its place on the next page (growing or
+shrinking on the way), and the new words fade in. A title comes out of a blur word by word,
+the first time only. At the end the page fades and the dot flies to the full stop of Home's
+`t.`, where it is a plain full stop again; Home can be used from the first moment. If the
+app is left halfway, the dot goes on from there.
+
+Its eyes have eight states (`DotMood`): calm, wide, curious, happy, wink, strain, dizzy
+and asleep. No mouth and no brows. Each state is about the dot and how it is being moved,
+never about the person: the ruler's two ends get the same strained face, and it falls
+asleep after 12 s at any amount. Asleep is shut, not half shut, which reads as bored. At
+rest it watches the finger, a poke makes it hop, and four in a row make it dizzy.
+
+**Sound.** The introduction only, Android only. Short CC0 recordings of real things
+(`assets/sounds/CREDITS.md`): a tap, a click, two pops. No synthesized tones and no tunes.
+All of them are small and light. A low thud on the big landings was tried and stood out from
+the rest; a hard landing is a louder tap. Follows the phone’s silent switch, with a mute
+button opposite Skip; none with reduced motion or a screen reader. The same sound at every
+amount: pitch must not rise with money.
+
+**Budget ruler.** The introduction's budget page. The amount (56, w700) rolls like an
+odometer while a ruler is dragged under a fixed accent needle. The digits only pass amounts
+that exist (steps of ₱500), turn the way the amount goes, and stay at full strength: speed
+smears them, it never greys them. The ruler: 11 px a tick, a tall one
+every ten, a light haptic on each. It starts at 0, and 0 is no budget. Tapping the amount
+types it exactly; typed text is never rounded to a tick. The dot hangs under the needle
+and sways with the drag, leaning up to 20° with it, the same at every amount.
+
 **Money line.** A mini pace ring, "₱1,068 a day" (t15 / 600; the digits roll when the
 value changes), "5 days to payday · ₱5,340 left" in t12. Whole pesos on glance surfaces;
 centavos only in ledgers and the editor, drawn small.
@@ -129,6 +164,11 @@ fills around it for 0.38 s, then the voice sheet grows out of the button.
 green for money); each result pops in as a card; ✓ lights up when there's something to
 add. Confirming drops the cards, shrinks the sheet back into +, and lands the new rows
 with a glow while the others make room.
+
+**Typing sheet.** What + → Task opens: the voice sheet with a keyboard. The typed line is
+large and lights up the same way; "Got it: 1 task, 1 expense" on top; MONEY, TASK and NOTE
+cards show what will be saved; × / the kinds / ✓ sit on the bottom row. The line sorts
+itself with written rules, not the model. No outlined capture box anywhere.
 
 ## 7. Home, top to bottom (locked)
 

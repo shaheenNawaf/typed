@@ -49,6 +49,11 @@ class AppMotion {
   static final SpringDescription standardFastSpatial =
       SpringDescription.withDampingRatio(mass: 1, stiffness: 1400, ratio: 0.9);
 
+  /// The dot's own body, when it lands (lib/widgets/the_dot.dart). Nothing
+  /// else in the app wobbles this much.
+  static final SpringDescription jelly =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 620, ratio: 0.32);
+
   /// Colour, opacity, the strike line. Never bounces; pair with
   /// [effectsDuration].
   static const Curve effects = Cubic(0.23, 1, 0.32, 1);

@@ -243,8 +243,8 @@ class _TypeSheetState extends State<TypeSheet> {
                           ],
                         ),
                       ),
-                      AnimatedSize(
-                        duration: AppMotion.duration(context, AppMotion.fast),
+                      EaseSize(
+                        duration: AppMotion.fast,
                         alignment: Alignment.topCenter,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,7 +417,14 @@ class _LitController extends TextEditingController {
 
 /// [text] with each understood phrase in its colour; [hidden] leaves only
 /// the layout, for the tints painted under a field.
-List<TextSpan> _litSpans(String text, AppColors c, {bool hidden = false}) {
+///
+/// With [upTo], a phrase only lights up once it has been typed to its end.
+List<TextSpan> _litSpans(
+  String text,
+  AppColors c, {
+  bool hidden = false,
+  int? upTo,
+}) {
   final clear = hidden ? const TextStyle(color: Colors.transparent) : null;
   final spans = <TextSpan>[];
   var at = 0;
@@ -430,7 +437,11 @@ List<TextSpan> _litSpans(String text, AppColors c, {bool hidden = false}) {
       TextSpan(
         text: text.substring(h.start, h.end),
         style: TextStyle(
-          color: hidden ? Colors.transparent : Color.lerp(tint, c.fg, 0.35),
+          color: hidden
+              ? Colors.transparent
+              : upTo != null && h.end > upTo
+              ? c.fg
+              : Color.lerp(tint, c.fg, 0.35),
           fontWeight: FontWeight.w600,
         ),
       ),

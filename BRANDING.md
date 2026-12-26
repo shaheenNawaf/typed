@@ -115,7 +115,7 @@ android/app/src/main/res/
 - **No gradient.** A single red, used sparingly. Gradients are for apps that need to shout.
 - **No secondary accent.** One red. Adding another color dilutes the mark.
 - **No logotype variants.** "Typed" is set in Outfit, not a custom letterform. The mark is the brand.
-- **No mascot, no illustration, no photography.** A note-taking app is a tool. Tools don't need faces.
+- **No added mascot, no illustration, no photography.** The one exception is the introduction, where the mark's own full stop has eyes (decided 2026-12-25; `docs/VISUAL-IDENTITY.md`, "The dot"). Everywhere else, the logo and icon never get a face.
 
 ## 9. Future work
 

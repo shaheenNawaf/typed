@@ -18,6 +18,7 @@ import '../utils/task_dates.dart' show clockRange, stripTaskDate;
 import '../voice/when_parser.dart' show SpokenWhen;
 import '../utils/task_icon.dart';
 import 'home_modules.dart' show dueLabel;
+import 'ease_size.dart';
 import 'land_glow.dart';
 import 'swipe_row.dart';
 import 'task_row.dart';
@@ -162,10 +163,8 @@ class HomeFold extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     return ClipRect(
-      child: AnimatedSize(
-        duration: reduce
-            ? Duration.zero
-            : AppMotion.settle(AppMotion.defaultSpatial),
+      child: EaseSize(
+        duration: AppMotion.settle(AppMotion.defaultSpatial),
         curve: AppMotion.curve(AppMotion.defaultSpatial),
         alignment: Alignment.topCenter,
         child: AnimatedOpacity(
@@ -579,6 +578,14 @@ class _HomeTimelineState extends State<HomeTimeline> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(HomeTimeline old) {
+    super.didUpdateWidget(old);
+    // Undone while it was still tidying away: it's an open task again.
+    final open = {for (final i in _items()) (i.key, i.raw)};
+    _lingering.removeWhere((_, l) => open.contains((l.item.key, l.item.raw)));
+  }
+
   TodayItem? _upNext(DateTime now) {
     final timed =
         widget.plan.dueToday
@@ -747,10 +754,8 @@ class _HomeTimelineState extends State<HomeTimeline> {
       );
     }
 
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AppMotion.settle(AppMotion.standardFastSpatial),
+    return EaseSize(
+      duration: AppMotion.settle(AppMotion.standardFastSpatial),
       curve: AppMotion.curve(AppMotion.standardFastSpatial),
       alignment: Alignment.topCenter,
       child: Column(
@@ -1128,7 +1133,12 @@ class _TimelineRowState extends State<_TimelineRow>
   @override
   void didUpdateWidget(_TimelineRow old) {
     super.didUpdateWidget(old);
-    if (widget.done && !old.done) _scheduleLeave();
+    if (widget.done && !old.done) {
+      _scheduleLeave();
+    } else if (!widget.done && old.done) {
+      _linger?.cancel();
+      _size.value = 1;
+    }
   }
 
   void _scheduleLeave() {
