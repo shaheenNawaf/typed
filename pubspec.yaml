@@ -10,13 +10,11 @@ dependencies:
   flutter:
     sdk: flutter
   google_fonts: ^6.2.1
-  flutter_svg: ^2.0.17
   shared_preferences: ^2.3.2
   image_picker: ^1.1.2
   path_provider: ^2.1.4
   google_mlkit_text_recognition: ^0.13.0
   share_plus: ^10.0.0
-  cross_file: ^0.3.4+2
   file_picker: ^8.0.0
   flutter_local_notifications: ^19.4.0
   timezone: ^0.10.1
@@ -37,9 +35,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # Explicit single file: the other branding SVGs are design sources and
-    # live in design/, not shipped in the bundle.
-    - assets/branding/typed-mark.svg
     # The introduction's sounds, all CC0 (assets/sounds/CREDITS.md).
     - assets/sounds/tap.wav
     - assets/sounds/click.wav
