@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/app_colors.dart';
 import 'brand_mark_paths.dart';
 
 /// The Typed brand mark — the `t.` from JetBrains Mono 700, pure paths.
-/// Default surfaces use the bundled SVG; tintable variants paint the same
-/// 64-unit geometry via [CustomPainter], so dark surfaces can render the
-/// t in cream and the period in the warm accent.
+/// Painted in the theme's colors, so dark surfaces render the t in cream
+/// and the period in the warm accent.
 class BrandMark extends StatelessWidget {
   final double size;
   final Color? fg;
@@ -20,14 +18,6 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (fg == null && accent == null) {
-      return SvgPicture.asset(
-        'assets/branding/typed-mark.svg',
-        width: size,
-        height: size,
-        semanticsLabel: 'Typed logo',
-      );
-    }
     final c = context.colors;
     return SizedBox(
       width: size,

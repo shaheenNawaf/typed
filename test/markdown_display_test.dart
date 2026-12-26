@@ -97,21 +97,12 @@ void main() {
     });
   });
 
-  group('countChecklist / firstOpenItem', () {
+  group('countChecklist', () {
     test('counts open/done/total with uppercase X', () {
       expect(
         countChecklist('- [ ] a\n- [X] b\n- [x] c\n'),
         (open: 1, done: 2, total: 3),
       );
-    });
-
-    test('firstOpenItem strips, skips done and empty items', () {
-      expect(
-        firstOpenItem('- [x] done one\n- [ ] Buy **milk**\n- [ ] second'),
-        'Buy milk',
-      );
-      expect(firstOpenItem('- [x] all done'), isNull);
-      expect(firstOpenItem('- [ ] \n- [ ] real'), 'real');
     });
   });
 

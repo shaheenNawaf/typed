@@ -67,7 +67,7 @@ One red element, and it's the one that does the talking: the period turns the le
 
 ```
 assets/branding/
-└── typed-mark.svg           ← primary logo source, bundled with the app
+└── typed-mark.svg           ← primary logo source; the app paints the same paths
 
 design/branding/              ← design sources (not shipped in the app bundle)
 ├── typed-logo-hero.svg       ← marketing hero: paper grid + mark (B5)

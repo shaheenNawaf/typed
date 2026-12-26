@@ -1113,7 +1113,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   child: const Text('Close'),
                 ),
                 const SizedBox(width: 8),
-                _InkButton(label: 'Try again', onPressed: _listen),
+                InkButton(label: 'Try again', onPressed: _listen),
               ],
             )
           else
@@ -1133,7 +1133,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   style: TextButton.styleFrom(foregroundColor: c.fg),
                   child: const Text('Try again'),
                 ),
-                _InkButton(
+                InkButton(
                   label: 'Type instead',
                   onPressed: () {
                     Navigator.of(context).pop();
@@ -1853,31 +1853,6 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             ),
         ],
       ],
-    );
-  }
-}
-
-/// The solid ink key used for the sheet's primary action.
-class _InkButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onPressed;
-
-  const _InkButton({required this.label, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: c.accent,
-        foregroundColor: c.onAccent,
-        minimumSize: const Size(88, 44),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-      ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
     );
   }
 }

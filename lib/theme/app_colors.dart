@@ -64,15 +64,6 @@ class AppColors extends ThemeExtension<AppColors> {
       : Colors.white;
 
   Color get onAccent => readableOn(accent);
-  Color get onIncome => readableOn(income);
-  Color get onDestructive => readableOn(destructive);
-
-  Color get onExpense => readableOn(expense);
-  Color get onWarning => readableOn(warning);
-
-  /// Zero amounts, "no data", and non-money stat cards. Neutral by design:
-  /// a zero balance is a fact, not an alarm.
-  Color get neutral => muted;
 
   @override
   AppColors copyWith({

@@ -549,7 +549,7 @@ class _EntrySheetState extends State<EntrySheet> {
             const SizedBox(height: 16),
 
             // -- Amount field --
-            _Field(
+            SheetField(
               label:
                   'Amount · ${_entryCurrency ?? widget.noteCurrency ?? 'PHP'}',
               child: Column(
@@ -587,7 +587,7 @@ class _EntrySheetState extends State<EntrySheet> {
             const SizedBox(height: 12),
 
             // -- Category section --
-            _Field(
+            SheetField(
               label: 'Category · optional',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -671,7 +671,7 @@ class _EntrySheetState extends State<EntrySheet> {
             const SizedBox(height: 12),
 
             // Date
-            _Field(
+            SheetField(
               label: 'Date',
               child: InkWell(
                 onTap: () async {
@@ -757,7 +757,7 @@ class _EntrySheetState extends State<EntrySheet> {
               const SizedBox(height: 12),
 
               // Currency
-              _Field(
+              SheetField(
                 label: 'Currency',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -867,7 +867,7 @@ class _EntrySheetState extends State<EntrySheet> {
               const SizedBox(height: 12),
 
               // Notes
-              _Field(
+              SheetField(
                 label: 'Notes',
                 child: TextField(
                   controller: _noteCtrl,
@@ -882,7 +882,7 @@ class _EntrySheetState extends State<EntrySheet> {
               const SizedBox(height: 12),
 
               // Payment method
-              _Field(
+              SheetField(
                 label: 'Payment method',
                 child: Wrap(
                   spacing: 6,
@@ -927,7 +927,7 @@ class _EntrySheetState extends State<EntrySheet> {
 
               // Scan Receipt
               if (!kIsWeb)
-                _Field(
+                SheetField(
                   label: 'Receipt',
                   child: InkWell(
                     onTap: _isScanning ? null : _scanReceipt,
@@ -973,7 +973,7 @@ class _EntrySheetState extends State<EntrySheet> {
               if (!kIsWeb) const SizedBox(height: 12),
 
               // Recurring
-              _Field(
+              SheetField(
                 label: 'Recurring',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1310,10 +1310,11 @@ class _EntrySheetState extends State<EntrySheet> {
   String _formatDate(DateTime d) => mediumDate(d);
 }
 
-class _Field extends StatelessWidget {
+/// A label over one control in a money sheet.
+class SheetField extends StatelessWidget {
   final String label;
   final Widget child;
-  const _Field({required this.label, required this.child});
+  const SheetField({super.key, required this.label, required this.child});
 
   @override
   Widget build(BuildContext context) {

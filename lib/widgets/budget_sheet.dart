@@ -187,7 +187,7 @@ class _BudgetSheetState extends State<BudgetSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            _Field(
+            SheetField(
               label: 'Budget period',
               child: Wrap(
                 spacing: 6,
@@ -209,7 +209,7 @@ class _BudgetSheetState extends State<BudgetSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            _Field(
+            SheetField(
               label: 'Currency',
               child: Wrap(
                 spacing: 6,
@@ -231,7 +231,7 @@ class _BudgetSheetState extends State<BudgetSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            _Field(
+            SheetField(
               label: 'Category *',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,7 +298,7 @@ class _BudgetSheetState extends State<BudgetSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            _Field(
+            SheetField(
               label: 'Limit',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -404,32 +404,6 @@ class _BudgetSheetState extends State<BudgetSheet> {
           color: error ? context.colors.destructive : context.colors.accent,
         ),
       ),
-    );
-  }
-}
-
-class _Field extends StatelessWidget {
-  final String label;
-  final Widget child;
-  const _Field({required this.label, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: AppType.t12,
-            fontWeight: FontWeight.w500,
-            color: context.colors.muted,
-            letterSpacing: 0.04,
-          ),
-        ),
-        const SizedBox(height: 6),
-        child,
-      ],
     );
   }
 }

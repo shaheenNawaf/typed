@@ -40,7 +40,6 @@ void main() {
       TodayGroup.afternoon,
       TodayGroup.evening,
     ]);
-    expect(plan.forToday, 4);
     expect(plan.isQuiet, isFalse);
   });
 
@@ -111,6 +110,5 @@ void main() {
       list('l', '- [ ] Due — Sat, Nov 7\n- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n'),
     ], now);
     expect(plan.rest.map((i) => i.text), ['a', 'b', 'c']);
-    expect(plan.forToday, 4);
   });
 }

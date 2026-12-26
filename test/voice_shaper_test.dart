@@ -109,7 +109,7 @@ void main() {
   test('a single task on its own is a list of one', () {
     final d = shape('Remember to renew the passport');
     expect(d.kind, VoiceKind.todo);
-    expect(d.listBody, '- [ ] Renew the passport\n');
+    expect(d.noteBody, '- [ ] Renew the passport\n');
   });
 
   group('dates', () {

@@ -110,9 +110,6 @@ class TodayPlan {
   /// Undated tasks Today shows on a busy day.
   List<TodayItem> get undatedShown => undated.take(3).toList();
 
-  /// "for today" in the subline: what Today lists, overdue aside.
-  int get forToday => dueToday.length + undatedShown.length;
-
   bool get isEmpty => overdue.isEmpty && dueToday.isEmpty && undated.isEmpty;
 }
 
