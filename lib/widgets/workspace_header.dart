@@ -13,7 +13,17 @@ class WorkspaceHeader extends StatelessWidget {
   final VoidCallback? onMenu;
   final bool isMobile;
   final bool headerSearch;
+
+  /// Phones, a tab other than Home: the tab's name as the page title (t28)
+  /// under the brand-and-Search bar, so every tab opens the same way.
+  final String? pageTitle;
   final VoidCallback? onSearchTap;
+
+  /// Told where the mark is on phones, for the introduction's dot to land
+  /// on; its full stop is left out while that is on its way. No key, as two
+  /// headers cross-fade when a note opens or closes.
+  final ValueChanged<BuildContext>? onMark;
+  final bool markStop;
 
   const WorkspaceHeader({
     super.key,
@@ -26,7 +36,10 @@ class WorkspaceHeader extends StatelessWidget {
     this.onMenu,
     this.isMobile = false,
     this.headerSearch = false,
+    this.pageTitle,
     this.onSearchTap,
+    this.onMark,
+    this.markStop = true,
   });
 
   @override
@@ -36,12 +49,14 @@ class WorkspaceHeader extends StatelessWidget {
     final hasNote = title != null && title.isNotEmpty;
 
     if (isMobile && headerSearch && onSearchTap != null) {
-      return Container(
+      final bar = Container(
         height: 50,
         padding: const EdgeInsets.only(left: 8, right: 10),
         decoration: BoxDecoration(
           color: c.bg,
-          border: Border(bottom: BorderSide(color: c.border)),
+          border: pageTitle == null
+              ? Border(bottom: BorderSide(color: c.border))
+              : null,
         ),
         child: Row(
           children: [
@@ -57,7 +72,18 @@ class WorkspaceHeader extends StatelessWidget {
               // corner just carries the mark.
               Padding(
                 padding: const EdgeInsets.only(left: 12),
-                child: ExcludeSemantics(child: BrandMark(size: 20, fg: c.fg)),
+                child: ExcludeSemantics(
+                  child: Builder(
+                    builder: (context) {
+                      onMark?.call(context);
+                      return BrandMark(
+                        size: 20,
+                        fg: c.fg,
+                        accent: markStop ? null : Colors.transparent,
+                      );
+                    },
+                  ),
+                ),
               ),
             const Spacer(),
             InkWell(
@@ -80,6 +106,38 @@ class WorkspaceHeader extends StatelessWidget {
                       style: TextStyle(fontSize: AppType.t12, color: c.muted),
                     ),
                   ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (pageTitle == null) return bar;
+      return Container(
+        decoration: BoxDecoration(
+          color: c.bg,
+          border: Border(bottom: BorderSide(color: c.border)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            bar,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  pageTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.t28,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    height: 1.15,
+                    color: c.fg,
+                  ),
                 ),
               ),
             ),

@@ -10,7 +10,6 @@ import 'package:typed/utils/date_grouping.dart';
 import 'package:typed/utils/finance_utils.dart';
 import 'package:typed/utils/markdown_display.dart';
 import 'package:typed/utils/note_storage.dart';
-import 'package:typed/utils/slash_commands.dart';
 import 'package:typed/utils/streak.dart';
 
 void main() {
@@ -63,21 +62,6 @@ void main() {
         'period': 'all',
       });
       expect(budget.period, 'month');
-    });
-  });
-
-  group('slash commands', () {
-    test('prose with a spaced slash does not open the menu', () {
-      const text = 'tea and / or';
-      expect(activeSlashToken(text, text.length), isNull);
-      const fraction = '1 / 2';
-      expect(activeSlashToken(fraction, fraction.length), isNull);
-    });
-
-    test('commands typed flush against the slash still match', () {
-      expect(activeSlashToken('/head', 5)?.query, 'head');
-      const multi = '/bullet list';
-      expect(activeSlashToken(multi, multi.length)?.query, 'bullet list');
     });
   });
 

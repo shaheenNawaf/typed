@@ -60,6 +60,37 @@ void main() {
     expect(label('call mom at 5'), 'call mom | Mon, Oct 19, 5 PM');
   });
 
+  test('Taglish', () {
+    expect(label('bayaran yung Meralco bukas'),
+        'bayaran yung Meralco | Tue, Oct 20');
+    expect(label('i-text si Mama mamayang gabi'),
+        'i-text si Mama | Mon, Oct 19, tonight');
+    expect(label('labahan ngayon'), 'labahan | Mon, Oct 19');
+    expect(label('kunin yung package sa makalawa'),
+        'kunin yung package | Wed, Oct 21');
+    expect(label('dentist sa Biyernes'), 'dentist | Fri, Oct 23');
+    expect(label('simba sa Linggo'), 'simba | Sun, Oct 25');
+    expect(label('grocery ngayong Sabado'), 'grocery | Sat, Oct 24');
+    expect(label('renew yung lisensya sa susunod na linggo'),
+        'renew yung lisensya | Mon, Oct 26');
+    expect(label('meeting bukas alas tres'),
+        'meeting | Tue, Oct 20, 3 PM');
+    expect(label('jogging bukas alas-singko ng umaga'),
+        'jogging | Tue, Oct 20, 5 AM');
+    expect(label('call kay Sir bukas alas 4 y medya'),
+        'call kay Sir | Tue, Oct 20, 4:30 PM');
+    expect(label('laba bukas ng umaga'), 'laba | Tue, Oct 20, morning');
+    expect(label('lunch with Jen bukas ng tanghali'),
+        'lunch with Jen | Tue, Oct 20, 12 PM');
+  });
+
+  test('Taglish words that are not dates', () {
+    // "bukas" is also "open"; "linggo" alone is "week".
+    expect(label('bukas ba yung pharmacy'), isNull);
+    expect(label('isang linggo na yung ubo ko'), isNull);
+    expect(label('magandang umaga'), isNull);
+  });
+
   test('nothing to find', () {
     expect(label('buy eggs and bread'), isNull);
     expect(label('read chapter 3'), isNull);

@@ -19,7 +19,8 @@ import random
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--template", required=True)
+    # Built memos: generate_data.py, generate_taglish.py, import_massive.py.
+    ap.add_argument("--template", required=True, nargs="+")
     ap.add_argument("--written", default="written/*.jsonl")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--val-share", type=float, default=0.06)
@@ -40,7 +41,15 @@ if __name__ == "__main__":
     n_val = max(1, int(len(written) * a.val_share))
     val, keep = written[:n_val], written[n_val:]
 
-    template = [json.loads(l) for l in open(a.template, encoding="utf-8") if l.strip()]
+    template = []
+    for path in a.template:
+        for line in open(path, encoding="utf-8"):
+            if line.strip():
+                row = json.loads(line)
+                if "label" in row:  # imported rows carry a label dict
+                    row = {"transcript": row["transcript"],
+                           "output": json.dumps(row["label"], ensure_ascii=False)}
+                template.append(row)
     train = template + keep * a.repeat
     random.shuffle(train)
 

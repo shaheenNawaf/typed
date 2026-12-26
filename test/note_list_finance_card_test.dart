@@ -183,7 +183,7 @@ void main() {
     expect(find.byIcon(Icons.arrow_upward), findsNothing);
     expect(find.byIcon(Icons.arrow_downward), findsNothing);
     expect(
-      find.textContaining('Net \u2212₱100.00 · \$50.00 · 2 entries'),
+      find.textContaining('Net \u2212₱100 · \$50 · 2 entries'),
       findsOneWidget,
     );
   });

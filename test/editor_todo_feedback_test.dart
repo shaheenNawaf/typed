@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typed/models/note.dart';
@@ -154,7 +155,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('done tasks fold under Completed', (tester) async {
+  testWidgets('done tasks fold into the done line', (tester) async {
     await seed(
       [todoNote(content: '- [ ] Open one\n- [x] Done one\n- [x] Done two\n')],
       tab: 'notes',
@@ -164,9 +165,10 @@ void main() {
 
     expect(find.text('Open one'), findsOneWidget);
     expect(find.text('Done one'), findsNothing);
-    expect(find.text('Completed · 2'), findsOneWidget);
+    // The done line names what was finished, newest first.
+    expect(find.text('2 done · Done two, Done one'), findsOneWidget);
 
-    await tester.tap(find.text('Show'));
+    await tester.tap(find.text('2 done · Done two, Done one'));
     await tester.pump();
     expect(find.text('Done one'), findsOneWidget);
     expect(find.text('Done two'), findsOneWidget);
@@ -234,7 +236,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('raw Markdown lives in the ••• menu, not on the page',
+  testWidgets('editing a list as text lives in the ••• menu, not on the page',
       (tester) async {
     await seed([todoNote(content: '- [ ] Buy milk\n')], tab: 'notes');
     await pumpHome(tester, surface: const Size(390, 844));
@@ -244,7 +246,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_horiz).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Edit as Markdown'), findsOneWidget);
+    expect(find.text('Edit as text'), findsOneWidget);
   });
 
   testWidgets('a task note with prose opens in the full editor, nothing hidden',
@@ -259,14 +261,12 @@ void main() {
     // The checklist panel would only render the "- [ ]" line and drop the
     // paragraph; the regular editor keeps every line.
     expect(find.byKey(const ValueKey('checklist-add')), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is EditableText &&
-            w.controller.text.contains('Plan the trip first.'),
-      ),
-      findsOneWidget,
-    );
+    final doc = tester
+        .widget<QuillEditor>(find.byType(QuillEditor))
+        .controller
+        .document;
+    expect(doc.toPlainText(), contains('Plan the trip first.'));
+    expect(doc.toPlainText(), contains('Book flights'));
   });
 
   testWidgets('clearing an existing task deletes it with an Undo',

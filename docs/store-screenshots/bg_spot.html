@@ -1,0 +1,106 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Roboto:wght@400;500;700&family=JetBrains+Mono:wght@700&family=Material+Icons+Round&display=block" rel="stylesheet"><style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1920px;overflow:hidden}
+.f{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:"DM Sans",Roboto,sans-serif}
+.indigo{background-color:#F3F1EC;background-image:radial-gradient(130% 75% at 12% 0%,#ffffffc0,#fff0 62%),radial-gradient(110% 80% at 100% 100%,#1A242E24,#0000 68%),linear-gradient(#0000,#0000),linear-gradient(#1A242E0f 1.5px,transparent 1.5px),linear-gradient(90deg,#1A242E0f 1.5px,transparent 1.5px);background-size:100% 100%,100% 100%,1080px 1920px,56px 56px,56px 56px}
+.night{background-color:#141A20;background-image:radial-gradient(130% 75% at 12% 0%,#ffffff1c,#fff0 62%),radial-gradient(110% 80% at 100% 100%,#00000066,#0000 68%),linear-gradient(#0000,#0000),linear-gradient(#ffffff09 1.5px,transparent 1.5px),linear-gradient(90deg,#ffffff09 1.5px,transparent 1.5px);background-size:100% 100%,100% 100%,1080px 1920px,56px 56px,56px 56px}
+.fade.indigo,.fade.night{background-attachment:fixed}
+.i{font-family:"Material Icons Round";font-weight:normal;font-style:normal;line-height:1;display:inline-block;white-space:nowrap;font-feature-settings:'liga';vertical-align:middle}
+.cur{font-family:Roboto,sans-serif}
+.mark{position:absolute;left:-140px;top:560px;font:700 1500px/1 "JetBrains Mono",monospace;color:#ffffff0d;letter-spacing:-.06em}
+.hl{position:absolute;left:84px;top:150px;right:60px;color:#fff;font-family:Outfit,sans-serif}
+.hl h1{font-size:118px;line-height:1.0;font-weight:700;letter-spacing:-.025em}
+.hl h1 .lt{font-weight:400}
+.hl h1 .p{color:#FF7A66}
+.wv{position:absolute;right:-24px;top:118px;display:flex;gap:14px;align-items:center;transform:rotate(8deg)}
+.wv i{display:block;width:34px;border-radius:17px;background:#fff}
+.phone{position:absolute;width:750px;height:1666px;border-radius:92px;background:#08090a;padding:14px;box-shadow:0 60px 120px #0d0d3a88,0 0 0 3px #ffffff22}
+.scr{width:722px;height:1638px;border-radius:80px;overflow:hidden;position:relative}
+.scr img{position:absolute;left:0;top:70px;width:722px;height:1535px}
+.isl{position:absolute;top:18px;left:50%;width:182px;height:52px;margin-left:-91px;background:#000;border-radius:28px;z-index:9}
+.sb{position:absolute;left:0;right:0;top:0;height:70px;display:flex;justify-content:space-between;align-items:center;padding:8px 56px 0;font:600 26px "DM Sans",sans-serif}
+.sb .r{display:flex;gap:10px;align-items:center}.sb .r .i{font-size:30px}
+.pop{position:absolute;display:flex;align-items:center;gap:22px;background:#fff;color:#1A242E;border-radius:30px;padding:24px 34px 24px 26px;box-shadow:0 30px 60px #0d0d3a88}
+.pop.dk{background:#232629;color:#E8EAEC;box-shadow:0 30px 60px #0d0d3a77,0 0 0 2px #ffffff14}
+.pop .k{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}.pop .k .i{font-size:40px}
+.pop b,.pop small{white-space:nowrap}
+.pop b{display:block;font-size:34px;font-weight:600;line-height:1.15}.pop small{display:block;font-size:24px;color:#6C7883}
+.pop.dk small{color:#8A929A}
+.pop .amt{font-size:40px;font-weight:700;margin-left:18px}.pop .amt .cur{font-size:.6em;color:#6C7883;vertical-align:.38em;margin-right:2px}
+.cs{position:absolute;width:100px;height:100px;stroke:#fff;stroke-width:8;stroke-linecap:round;fill:none;overflow:visible}
+.cs.tl{left:-74px;top:-74px}.cs.tr{right:-74px;top:-74px}
+.pill{position:absolute;display:flex;align-items:center;gap:14px;background:#fff;color:#1A242E;border-radius:999px;padding:20px 34px 20px 26px;font-size:32px;font-weight:600;box-shadow:0 24px 50px #0d0d3a88}
+.pill .i{font-size:38px;color:#5B5BD6}
+.pill.g .i{color:#3CA06B}
+.snack{position:absolute;display:flex;align-items:center;gap:40px;background:#1E2124;color:#E8EAEC;border-radius:22px;padding:30px 40px;font-size:32px;font-weight:500;box-shadow:0 30px 60px #0d0d3a88}
+.snack u{text-decoration:none;color:#9C9CF0;font-weight:600}
+.wm{position:absolute;left:84px;bottom:76px;font:600 64px/1 Outfit,sans-serif;color:#fff;letter-spacing:-.01em}
+.wm span{color:#FF7A66}
+/* Paper grid ground (2026-12-13): charcoal ink, the brand red period, softer shadows. */
+.hl{left:60px;right:60px;text-align:center;color:#1A242E}.hl h1 .p,.wm span{color:#CC4D3C}.wm{color:#1A242E}.mark{color:#1A242E0a}
+.cs{stroke:#1A242E}.wv i{background:#1A242E}
+.pop,.pill,.lift{box-shadow:0 26px 50px #1A242E33,0 0 0 2px #1A242E10}
+.night .hl,.night .wm{color:#fff}.night .hl h1 .p,.night .wm span{color:#FF7A66}.night .mark{color:#ffffff0a}.night .cs{stroke:#fff}
+.night .pop,.night .pill,.night .lift{box-shadow:0 30px 60px #0008,0 0 0 2px #ffffff14}
+
+.hl.c{left:60px;right:60px;text-align:center}
+.lift{position:absolute;background-repeat:no-repeat;box-shadow:0 36px 70px #0d0d3a99,0 0 0 2px #ffffff12}
+.pill{font-size:42px;padding:24px 44px 24px 32px;gap:18px;z-index:6}.pill .i{font-size:50px}
+.pop{padding:30px 46px 30px 32px;gap:26px;border-radius:38px;z-index:6}
+.pop b{font-size:46px}.pop small{font-size:32px}.pop .k{width:96px;height:96px}.pop .k .i{font-size:52px}
+.fade{position:absolute;left:0;right:0;bottom:0;height:360px;z-index:4}
+.wm{z-index:20}.wm.r{left:auto;right:84px}
+.lift{box-shadow:0 26px 50px #1A242E33,0 0 0 2px #1A242E10}.night .lift{box-shadow:0 30px 60px #0008,0 0 0 2px #ffffff14}
+.hl.c{left:60px;right:60px}
+
+html,body,.f{width:1024px;height:500px}
+.lock{position:absolute;display:flex;flex-direction:column;gap:14px;font-family:Outfit,sans-serif;color:#1A242E}
+.lock .row{display:flex;align-items:center;gap:22px}
+.lock img{width:96px;height:96px;border-radius:22px;box-shadow:0 14px 30px #1A242E30}
+.lock .wmk{font:600 104px/1 Outfit;letter-spacing:-.02em;margin-top:-10px}.lock .wmk .p{color:#CC4D3C}
+.lock .tag{font:400 36px/1.15 Outfit;letter-spacing:-.01em}.lock .tag b{font-weight:700}.lock .tag .p{color:#CC4D3C}
+.night .lock{color:#fff}.night .lock .p{color:#FF7A66}
+.big{position:absolute;left:0;right:0;text-align:center;font:700 76px/1 Outfit;letter-spacing:-.025em;color:#1A242E}.big .lt{font-weight:400}.big .p{color:#CC4D3C}
+.pop{transform-origin:0 0}
+
+.wall{position:absolute;transform-origin:0 0;z-index:1}
+.wall .phone{box-shadow:0 40px 60px #1A242E30,0 10px 20px #1A242E24,0 0 0 3px #ffffff18}
+.night .wall .phone{box-shadow:0 70px 90px #00000080,0 18px 30px #00000060,0 0 0 3px #ffffff18}
+.plate{position:absolute;z-index:10;border-radius:28px;background:#F3F1EC;box-shadow:0 30px 60px #1A242E30,0 0 0 1.5px #1A242E12}
+.night .plate{background:#141A20;box-shadow:0 30px 60px #00000070,0 0 0 1.5px #ffffff10}
+
+.say{position:absolute;z-index:6;background:#1C1F22;color:#E8EAEC;border-radius:28px;padding:22px 28px 24px;
+     box-shadow:0 26px 50px #1A242E40,0 0 0 2px #ffffff10;font-family:"DM Sans",sans-serif}
+.say .top{display:flex;align-items:center;gap:12px;font-size:17px;color:#8A929A;margin-bottom:10px}
+.say .mic{width:30px;height:30px;border-radius:50%;background:#5B5BD6;display:grid;place-items:center;color:#fff}
+.say .mic .i{font-size:19px}
+.say .wave{display:flex;gap:4px;align-items:center;height:20px;margin-left:auto}
+.say .wave i{display:block;width:4px;border-radius:2px;background:#8A8CF0}
+.say p{font-size:31px;line-height:1.3;font-weight:500;letter-spacing:-.01em}
+.say .m{background:#3CA06B33;color:#7FD3A3;border-radius:8px;padding:0 6px}
+.say .t{background:#5B5BD640;color:#B5B6FF;border-radius:8px;padding:0 6px}
+.veil{position:absolute;inset:0;z-index:2}
+.pop{box-shadow:0 22px 44px #1A242E38,0 0 0 2px #1A242E10}
+.arrow{position:absolute;z-index:5;color:#1A242E66;font-family:"Material Icons Round";font-size:44px}
+
+/* Bold solid (Monzo, Wise): the brand coral, white words, ink accents. */
+.coral{background:#CC4D3C}
+.coral .lock{color:#fff}.coral .lock .p,.coral .lock .wmk .p{color:#1A242E}
+.coral .pop{box-shadow:0 22px 44px #5a140c55}.coral .say{box-shadow:0 26px 50px #5a140c66}
+.coral .arrow{color:#ffffff99}
+/* Soft pastel (ChatGPT, TickTick, Todoist): paper under soft colour clouds. */
+.aurora{background:#F6F2EC}
+.cloud{position:absolute;border-radius:50%;filter:blur(70px);z-index:0}
+/* Dark premium (Revolut, Maya): near-black, one soft spotlight on the moment. */
+.spot{background:radial-gradient(60% 90% at 72% 45%,#2A3038 0%,#151A1F 60%,#0E1215 100%)}
+.spot .lock{color:#fff}.spot .lock .p{color:#FF7A66}.spot .arrow{color:#ffffff55}
+.spot .pop{box-shadow:0 24px 50px #000a}.spot .say{box-shadow:0 26px 50px #000a,0 0 0 1.5px #ffffff26}
+/* Shape (Spendee, YNAB): paper with one big brand shape behind the moment. */
+.shape{background:#F3F1EC}
+.blob{position:absolute;z-index:0;border-radius:50%}
+/* Floating objects (Tiimo, YNAB): the app's own category icons drifting around. */
+.float{background:#F3F1EC}
+.bub{position:absolute;z-index:3;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;
+     box-shadow:0 14px 28px #1A242E26}
+.bub .i{font-size:28px;color:#fff}
+</style></head><body><div class="f spot"><div style="position:relative;z-index:1000"><div class="lock" style="left:56px;top:118px;transform:scale(1.0);transform-origin:0 0"><div class="row"><img src="screens/icon.png"><div class="wmk">T<span class="p">y</span>ped</div></div><div class="tag">Type it or say it.<br><b>Typed sorts it<span class="p">.</span></b></div></div></div><div class="say" style="left:536px;top:52px;width:440px;transform-origin:0 0;transform:scale(1.0)"><div class="top"><span class="mic"><span class="i">mic</span></span>Listening…<span class="wave"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:8px"></i><i style="height:14px"></i><i style="height:6px"></i></span></div><p>“Grab <span class="m">180</span>, lunch <span class="m">250</span>,<br><span class="t">call Ate Joy bukas</span>”</p></div><div class="arrow" style="left:560px;top:204px">south</div><div class="pop " style="left:600px;top:226px;transform-origin:0 0;transform:scale(0.5);z-index:7"><span class="k" style="background:#5B5BD6"><span class="i">event</span></span><span><b>Call Ate Joy</b><small>Task · Tomorrow</small></span></div><div class="pop " style="left:630px;top:314px;transform-origin:0 0;transform:scale(0.5);z-index:8"><span class="k" style="background:#3CA06B"><span class="i">local_taxi</span></span><span><b>Grab</b><small>Transport · Today</small></span><span class="amt"><span class="cur">₱</span>180</span></div><div class="pop " style="left:660px;top:402px;transform-origin:0 0;transform:scale(0.5);z-index:9"><span class="k" style="background:#D98A3C"><span class="i">restaurant</span></span><span><b>Lunch</b><small>Food · Today</small></span><span class="amt"><span class="cur">₱</span>250</span></div></div></body></html>

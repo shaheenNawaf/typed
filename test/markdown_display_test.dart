@@ -144,6 +144,16 @@ void main() {
   });
 
   group('contentPreview', () {
+    test('task dates stay on the task row, out of the preview', () {
+      expect(
+        contentPreview(
+          '- [ ] Call the dentist — Thu, Dec 10, 2 PM\n'
+          '- [ ] Plan — big picture\n',
+        ),
+        'Call the dentist Plan — big picture',
+      );
+    });
+
     test('checkbox lines leave no stray x and keep code-span content', () {
       expect(
         contentPreview('- [ ] Buy **milk** and eggs\n- [x] Pay the `electric` bill'),

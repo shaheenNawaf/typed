@@ -5,13 +5,18 @@ import '../theme/app_metrics.dart';
 import '../theme/fonts.dart';
 import '../theme/palettes.dart';
 import '../theme/theme_controller.dart';
+import '../utils/app_version.dart';
 import '../utils/notifications.dart';
 
 class SettingsSheet extends StatelessWidget {
   final Future<void> Function() onExport;
   final Future<void> Function() onImport;
   final Future<void> Function()? onExportFinance;
-  final VoidCallback? onShowOnboarding;
+  /// Opens the "How Typed works" note.
+  final VoidCallback? onOpenGuide;
+
+  /// Opens the release notes; null when this build has none.
+  final VoidCallback? onWhatsNew;
   final VoidCallback? onReplayIntro;
   final Future<void> Function()? onNotificationsChanged;
   final VoidCallback? onRemoveSamples;
@@ -22,6 +27,11 @@ class SettingsSheet extends StatelessWidget {
 
   /// Opens "Smarter voice memos"; null where the model can't run.
   final VoidCallback? onVoiceModel;
+
+  /// Voice memos: which language to listen for, and sharing the local log
+  /// of saved memos. Null where voice memos aren't offered.
+  final VoidCallback? onVoiceLanguage;
+  final VoidCallback? onVoiceLog;
 
   /// When pay arrives ("15th and 30th") and the budget per cutoff
   /// ("₱10,000"; null when none). Home counts down to payday with these.
@@ -35,13 +45,16 @@ class SettingsSheet extends StatelessWidget {
     required this.onExport,
     required this.onImport,
     this.onExportFinance,
-    this.onShowOnboarding,
+    this.onOpenGuide,
+    this.onWhatsNew,
     this.onReplayIntro,
     this.onNotificationsChanged,
     this.onRemoveSamples,
     this.displayName,
     this.onEditName,
     this.onVoiceModel,
+    this.onVoiceLanguage,
+    this.onVoiceLog,
     this.paydayLabel,
     this.onPayday,
     this.budgetLabel,
@@ -53,13 +66,16 @@ class SettingsSheet extends StatelessWidget {
     required Future<void> Function() onExport,
     required Future<void> Function() onImport,
     Future<void> Function()? onExportFinance,
-    VoidCallback? onShowOnboarding,
+    VoidCallback? onOpenGuide,
+    VoidCallback? onWhatsNew,
     VoidCallback? onReplayIntro,
     Future<void> Function()? onNotificationsChanged,
     VoidCallback? onRemoveSamples,
     String? displayName,
     VoidCallback? onEditName,
     VoidCallback? onVoiceModel,
+    VoidCallback? onVoiceLanguage,
+    VoidCallback? onVoiceLog,
     String? paydayLabel,
     VoidCallback? onPayday,
     String? budgetLabel,
@@ -80,13 +96,16 @@ class SettingsSheet extends StatelessWidget {
           onExport: onExport,
           onImport: onImport,
           onExportFinance: onExportFinance,
-          onShowOnboarding: onShowOnboarding,
+          onOpenGuide: onOpenGuide,
+          onWhatsNew: onWhatsNew,
           onReplayIntro: onReplayIntro,
           onNotificationsChanged: onNotificationsChanged,
           onRemoveSamples: onRemoveSamples,
           displayName: displayName,
           onEditName: onEditName,
           onVoiceModel: onVoiceModel,
+          onVoiceLanguage: onVoiceLanguage,
+          onVoiceLog: onVoiceLog,
           paydayLabel: paydayLabel,
           onPayday: onPayday,
           budgetLabel: budgetLabel,
@@ -130,6 +149,24 @@ class SettingsSheet extends StatelessWidget {
                 onTap: () {
                   Navigator.pop(context);
                   onVoiceModel!();
+                },
+              ),
+            if (onVoiceLanguage != null)
+              _Option(
+                icon: Icons.language_rounded,
+                label: 'Voice language',
+                onTap: () {
+                  Navigator.pop(context);
+                  onVoiceLanguage!();
+                },
+              ),
+            if (onVoiceLog != null)
+              _Option(
+                icon: Icons.mic_none_rounded,
+                label: 'Voice memo log',
+                onTap: () {
+                  Navigator.pop(context);
+                  onVoiceLog!();
                 },
               ),
             if (onEditName != null)
@@ -215,7 +252,7 @@ class SettingsSheet extends StatelessWidget {
               if (onRemoveSamples != null)
                 _Option(
                   icon: Icons.cleaning_services_outlined,
-                  label: 'Remove sample finance data',
+                  label: 'Clear examples',
                   onTap: () {
                     Navigator.pop(context);
                     onRemoveSamples?.call();
@@ -303,18 +340,28 @@ class SettingsSheet extends StatelessWidget {
               const Divider(height: 16, indent: 20, endIndent: 20),
               _ReminderSection(onChanged: onNotificationsChanged!),
             ],
-            if (onShowOnboarding != null) ...[
+            if (onWhatsNew != null || onOpenGuide != null) ...[
               const SizedBox(height: 4),
               const Divider(height: 16, indent: 20, endIndent: 20),
+            ],
+            if (onWhatsNew != null)
               _Option(
-                icon: Icons.tips_and_updates_outlined,
-                label: 'Show Welcome Note',
+                icon: Icons.new_releases_outlined,
+                label: 'What’s new',
                 onTap: () {
                   Navigator.pop(context);
-                  onShowOnboarding?.call();
+                  onWhatsNew?.call();
                 },
               ),
-            ],
+            if (onOpenGuide != null)
+              _Option(
+                icon: Icons.tips_and_updates_outlined,
+                label: 'How Typed works',
+                onTap: () {
+                  Navigator.pop(context);
+                  onOpenGuide?.call();
+                },
+              ),
             if (onReplayIntro != null)
               _Option(
                 icon: Icons.slideshow_outlined,
@@ -344,6 +391,17 @@ class SettingsSheet extends StatelessWidget {
                       color: context.colors.accent,
                     ),
                   ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+              child: Text(
+                'Typed $kAppVersion ($kAppBuild)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppType.t12,
+                  color: context.colors.muted,
                 ),
               ),
             ),

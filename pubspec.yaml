@@ -1,7 +1,7 @@
 name: typed
 description: "A local-first workspace for notes, tasks, and money."
 publish_to: 'none'
-version: 0.3.0+9
+version: 0.3.4+13
 
 environment:
   sdk: ^3.9.2
@@ -9,14 +9,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_markdown: ^0.7.6
   google_fonts: ^6.2.1
   flutter_svg: ^2.0.17
   shared_preferences: ^2.3.2
   image_picker: ^1.1.2
   path_provider: ^2.1.4
   google_mlkit_text_recognition: ^0.13.0
-  markdown: ^7.3.1
   share_plus: ^10.0.0
   cross_file: ^0.3.4+2
   file_picker: ^8.0.0
@@ -26,10 +24,13 @@ dependencies:
   speech_to_text: ^7.4.0
   ffi: ^2.2.0
   crypto: ^3.0.7
+  flutter_quill: ^11.5.0
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^5.0.0
 
@@ -39,3 +40,8 @@ flutter:
     # Explicit single file: the other branding SVGs are design sources and
     # live in design/, not shipped in the bundle.
     - assets/branding/typed-mark.svg
+    # The introduction's sounds, all CC0 (assets/sounds/CREDITS.md).
+    - assets/sounds/tap.wav
+    - assets/sounds/click.wav
+    - assets/sounds/pop-1.wav
+    - assets/sounds/pop-2.wav

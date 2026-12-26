@@ -34,6 +34,11 @@ class VoiceDraft {
   /// Money that was mentioned ("spent 250 on lunch").
   final List<VoiceSpend> spends;
 
+  /// What came after a closing "then" or "tapos" and is nothing yet:
+  /// "lunch" in "spent 180 for grab then lunch". Also the last of [other],
+  /// so a note keeps it.
+  final String unfinished;
+
   const VoiceDraft({
     required this.noteTitle,
     required this.listTitle,
@@ -41,6 +46,7 @@ class VoiceDraft {
     required this.tasks,
     required this.other,
     this.spends = const [],
+    this.unfinished = '',
   });
 
   String get title => kind == VoiceKind.todo ? listTitle : noteTitle;
@@ -61,6 +67,17 @@ class VoiceDraft {
       tasks.isEmpty ? '' : '${taskLines.map((t) => '- [ ] $t').join('\n')}\n';
 }
 
+/// What was said as plain sentences, in the order it was said: the same
+/// clean-up as [shapeVoiceMemo] (ums, "scratch that", spoken commands)
+/// but nothing turned into a task. Dictating into a note "As written".
+String voiceAsWritten(String transcript) {
+  final command = _commands(cleanSpeech(transcript));
+  return [
+    for (final clause in _clauses(command.text))
+      _sentence(clause.replaceFirst(_taskMark, '').trim()),
+  ].where((s) => s.isNotEmpty).join(' ');
+}
+
 /// Turns a raw transcript into a [VoiceDraft] with plain rules — no model.
 ///
 /// It is the always-available first tier of the voice pipeline: instant,
@@ -73,7 +90,14 @@ class VoiceDraft {
 /// - money ("spent 250 on lunch", "grab 180") as expenses;
 /// - spoken commands: "new task …" (whatever follows is a task), "title is
 ///   …", "make it a list / note / expense".
-VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
+///
+/// [talking] is for the cards shown while someone is still speaking: the
+/// words after a closing "then" wait until it is clear what they are.
+VoiceDraft shapeVoiceMemo(
+  String transcript, {
+  DateTime? now,
+  bool talking = false,
+}) {
   final date = now ?? DateTime.now();
   // Shape what was meant, not the ums and heys around it.
   final command = _commands(cleanSpeech(transcript));
@@ -82,16 +106,23 @@ VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
   final other = <String>[];
   final spends = <VoiceSpend>[];
   var lastWasTask = false;
+  var unfinished = '';
   for (var clause in clauses) {
+    unfinished = '';
     // "new task …": whatever follows is a task, cue or no cue.
     final forced = clause.startsWith(_taskMark);
     if (forced) clause = clause.substring(_taskMark.length).trim();
     if (clause.isEmpty) continue;
-    final task = _asTask(clause) ?? (forced ? _forcedTask(clause) : null);
     // Money, unless it was said as something to do ("remember to pay 500").
-    final money = forced || _cue.hasMatch(_strip(clause))
-        ? const <VoiceSpend>[]
-        : parseSpends(clause);
+    final canBeMoney = !forced && !_cue.hasMatch(_strip(clause));
+    // "spent 180 for grab then lunch": lunch is not what the 180 was for.
+    if (_openEnd.firstMatch(clause) case final end?
+        when _nothingYet(clause, end.start, canBeMoney, talking)) {
+      unfinished = end[1]!.trim();
+      clause = clause.substring(0, end.start);
+    }
+    final task = _asTask(clause) ?? (forced ? _forcedTask(clause) : null);
+    final money = canBeMoney ? parseSpends(clause) : const <VoiceSpend>[];
     final fragment = lastWasTask && !forced ? _fragment(clause) : null;
     if (money.isNotEmpty) {
       spends.addAll(money);
@@ -106,6 +137,7 @@ VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
       other.add(_sentence(clause));
       lastWasTask = false;
     }
+    if (_strip(unfinished).isNotEmpty) other.add(_sentence(unfinished));
   }
   // Spoken dates become absolute ones: "tomorrow" in a list read next week
   // would point at the wrong day. The date stays data, so the review sheet
@@ -118,12 +150,18 @@ VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
         VoiceTask(t),
   ];
   // A list when the memo is mostly things to do; a note when tasks are
-  // incidental to what was said; an expense when it is mostly money.
+  // incidental to what was said; an expense when it is only money. Tasks
+  // and money together make a list that also logs the money (the review
+  // sheet shows both), so neither half is dropped.
   final kind =
       command.kind ??
-      (spends.isNotEmpty && spends.length >= tasks.length
+      (spends.isNotEmpty && tasks.isEmpty
           ? VoiceKind.expense
-          : tasks.length >= 2 || (tasks.length == 1 && other.isEmpty)
+          : spends.isNotEmpty
+          ? VoiceKind.todo
+          : tasks.length >= 2 ||
+                (tasks.length == 1 &&
+                    other.length == (_strip(unfinished).isEmpty ? 0 : 1))
           ? VoiceKind.todo
           : VoiceKind.note);
   var listTitle = 'To-do — ${monthShort(date.month)} ${date.day}';
@@ -159,7 +197,16 @@ VoiceDraft shapeVoiceMemo(String transcript, {DateTime? now}) {
     tasks: dated,
     other: other,
     spends: spends,
+    unfinished: _strip(unfinished),
   );
+}
+
+/// Whether what follows a "then" at [cut] is still nothing: it adds no
+/// money to the entry before it.
+bool _nothingYet(String clause, int cut, bool canBeMoney, bool talking) {
+  if (!canBeMoney) return talking;
+  final before = parseSpends(clause.substring(0, cut)).length;
+  return (talking || before > 0) && parseSpends(clause).length <= before;
 }
 
 // ── spoken commands ───────────────────────────────────────────────────────
@@ -295,10 +342,39 @@ final _verbPattern = _verbs.join('|');
 
 /// Where one spoken task ends and the next begins inside a sentence.
 final _joins = RegExp(
-  '(?:[,;]?\\s+(?:and then|and also|after that|oh and|then|also|plus|and)|[,;])\\s+'
-  '(?=(?:$_taskStarts|(?:$_verbPattern)\\b))',
+  '(?:[,;]?\\s+(?:and then|and also|after that|oh and|then|also|plus|and|'
+  'at saka|tapos|pagkatapos|tas|saka)|[,;])\\s+'
+  '(?=(?:$_taskStarts|(?:$_verbPattern)\\b|$_moneyStart))',
   caseSensitive: false,
 );
+
+/// A clause that ends in a "then" with nothing understood after it yet.
+final _openEnd = RegExp(
+  r"[,;]?\s+(?:and\s+then|then|tapos|pagkatapos|at\s+saka|tas|saka)\b"
+  r"(?<!\b(?:until|till|since|by|before|back)\s+then)"
+  r"((?:(?!\b(?:then|tapos|pagkatapos|tas|saka)\b).)*)$",
+  caseSensitive: false,
+);
+
+/// "250", "1,200", "1.5k"; two digits or more, so "3 eggs" is not one.
+const _spokenAmount =
+    r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?k\b|\d{2,}(?:[.,]\d+)?)";
+
+/// A clause that is money: "I spent 180…", "gumastos ako…", a few words
+/// ending in an amount ("lunch 250", "Grab papunta office 180") — never a
+/// time ("at 10", "by 5") — or an amount first ("₱250 lunch", "250 sa
+/// lunch").
+final _moneyStart =
+    r"(?:i\s+)?(?:spent|paid|gastos|gumastos|nagastos|ginastos|nagbayad|binayaran|binili|bumili\s+(?:na\s+)?(?:ako|kami))\b"
+    r"|(?!(?:at|by|around|before|after|until|from|on|in)\b)"
+    r"[a-z][\w'-]*(?:\s+[\w'-]+){0,4}\s+(?:₱\s*|php\s*)?"
+    "$_spokenAmount"
+    r"(?:\s*(?:pesos?|php))?"
+    r"(?=\s*(?:[,;.!?]|$|\s(?:and|then|tapos|pagkatapos|tas|saka|also|plus)\b))"
+    "|(?:₱|php)\\s*$_spokenAmount"
+    "|$_spokenAmount\\s*(?:pesos?|php)\\b"
+    "|$_spokenAmount\\s+(?:sa|para\\s+sa|pang|on|for)[-\\s]+(?:the\\s+|a\\s+)?"
+    "(?:$familiarThings)\\b";
 
 /// A strong cue mid-sentence starts a task ("for the weekend I need to…").
 final _beforeCue = RegExp(
@@ -415,6 +491,10 @@ String? _asTask(String clause) {
     if (first == null || !_verbs.contains(first)) return null;
   }
   s = s.replaceFirst(RegExp(r'[\s,.;!?]+$'), '').trim();
+  // "…pay Meralco bukas, tapos": the next thing was not said.
+  if (_openEnd.firstMatch(s) case final end? when end[1]!.trim().isEmpty) {
+    s = s.substring(0, end.start);
+  }
   // "…buy oat milk instead" after a correction.
   s = s.replaceFirst(RegExp(r'\s+instead$', caseSensitive: false), '');
   if (s.length < 2) return null;

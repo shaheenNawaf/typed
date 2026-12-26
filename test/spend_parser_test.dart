@@ -34,6 +34,13 @@ void main() {
       expect(s.map((e) => e.category), ['Food', 'Food']);
     });
 
+    test('Tagalog food words are Food', () {
+      expect(
+        parseSpends('kape 140, merienda 85').map((e) => e.category),
+        ['Food', 'Food'],
+      );
+    });
+
     test('lists of amounts split at commas or after each amount', () {
       expect(parseSpends('lunch 250, coffee 120').map((e) => e.note), [
         'Lunch',
@@ -140,6 +147,41 @@ void main() {
           'chicken pecho and potato corner',
         ], reason: said);
       }
+    });
+
+    test('tasks and money together: a list that keeps the money', () {
+      final d = shape(
+        'Remind me to call Ate Joy at 4, then I spent 180 on Grab, '
+        'and 250 on lunch',
+      );
+      expect(d.kind, VoiceKind.todo);
+      expect(d.tasks.map((t) => t.text), ['Call Ate Joy']);
+      expect(d.spends.map((s) => s.amount), ['180', '250']);
+      expect(d.spends.map((s) => s.category), ['Transport', 'Food']);
+    });
+
+    test('Taglish: "tapos" joins, and bare "thing amount" lists are money',
+        () {
+      final mixed = shape(
+        'Remind me to call Ate Joy at 4, then Grab papunta office 180, '
+        'tapos lunch 250',
+      );
+      expect(mixed.kind, VoiceKind.todo);
+      expect(mixed.tasks.map((t) => t.text), ['Call Ate Joy']);
+      expect(mixed.spends.map((s) => s.amount), ['180', '250']);
+
+      final list = shape('Grab 180, lunch 250, kape 140');
+      expect(list.kind, VoiceKind.expense);
+      expect(list.spends.map((s) => s.note), ['Grab', 'Lunch', 'Kape']);
+    });
+
+    test('numbers that are not money do not split a clause', () {
+      expect(
+        shape('Meeting with Sam at 3, room 12 on the second floor').other,
+        ['Meeting with Sam at 3, room 12 on the second floor.'],
+      );
+      expect(shape('Call mom at 4, then pick up the cake at 10').spends,
+          isEmpty);
     });
 
     test('a list with a price in it stays a list', () {

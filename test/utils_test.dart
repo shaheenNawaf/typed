@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:typed/home/spent_today.dart';
+import 'package:typed/home/today_plan.dart';
 import 'package:typed/models/budget.dart';
 import 'package:typed/utils/onboarding.dart';
 import 'package:typed/widgets/finance_dashboard.dart';
 import 'package:typed/utils/backup.dart';
 import 'package:typed/utils/id.dart';
-import 'package:typed/utils/slash_commands.dart';
 
 void main() {
   group('generateId', () {
@@ -49,35 +50,6 @@ void main() {
     });
   });
 
-  group('slash commands', () {
-    test('detects a slash token at the start of a line', () {
-      final token = activeSlashToken('/h2', 3);
-      expect(token?.start, 0);
-      expect(token?.query, 'h2');
-    });
-
-    test('detects a slash token after whitespace', () {
-      final token = activeSlashToken('Write /todo', 11);
-      expect(token?.query, 'todo');
-    });
-
-    test('rejects slashes inside ordinary words and urls', () {
-      expect(activeSlashToken('https://typed.dev', 8), isNull);
-      expect(activeSlashToken('word/todo', 9), isNull);
-    });
-
-    test('filters commands by aliases', () {
-      final matches = filterSlashCommands('checklist');
-      expect(matches.map((command) => command.id), contains('todo'));
-    });
-
-    test('replaces only the active slash token', () {
-      final text = 'Before /h2 after';
-      final token = activeSlashToken(text, 10)!;
-      expect(replaceSlashToken(text, token, '## '), 'Before ##  after');
-    });
-  });
-
   group('finance compatibility', () {
     test('old budgets receive safe currency and period defaults', () {
       final budget = Budget.fromJson({
@@ -113,18 +85,56 @@ void main() {
     });
   });
 
-  test('onboarding includes workspace how-to guides', () {
-    final data = createOnboardingData();
-    final titles = data.notes.map((note) => note.title).toSet();
+  test('a first day starts with examples that show on Home', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    final data = createOnboardingData(at: at, voice: true);
+    final titles = data.notes.map((note) => note.title).toList();
+    // One short guide, not five pages to read.
+    expect(titles, containsAll(['Try these', kHowTypedWorksTitle]));
+    expect(titles, isNot(contains('Using Notes')));
 
-    expect(titles, contains('Welcome to Typed'));
-    expect(titles, contains('Using Notes'));
-    expect(titles, contains('Managing Tasks'));
-    expect(titles, contains('Tracking Finance'));
-    expect(titles, contains('Navigating Typed'));
+    final plan = buildTodayPlan(data.notes, at);
+    // Up next in about two hours, for half an hour.
+    expect(plan.focus?.text, 'Hold + and say what’s on your mind');
+    expect(plan.focus?.timeLabel, '11:00 – 11:30 AM');
+    final rest = plan.rest.map((i) => i.text).toList();
+    expect(rest, contains('Swipe me right to finish'));
+    expect(rest, contains('Swipe me left to move me to tomorrow'));
+    final weekend = plan.rest.firstWhere((i) => i.text == 'Plan the weekend');
+    expect(weekend.subtasks, hasLength(2));
+
+    final spent = spentToday(data.notes, at);
+    expect(spent.items.single.label, 'Lunch');
+  });
+
+  test('without voice the first example says to type', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    final data = createOnboardingData(at: at, voice: false);
     expect(
-      data.notes.firstWhere((note) => note.title == 'Tracking Finance').content,
-      contains('dock'),
+      buildTodayPlan(data.notes, at).focus?.text,
+      'Tap + and type what’s on your mind',
     );
+    final guide = data.notes.firstWhere((n) => n.title == kHowTypedWorksTitle);
+    expect(guide.content, contains('Type it'));
+    expect(guide.content, isNot(contains('Hold +')));
+  });
+
+  test('without a + button there is no line that asks for one', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    for (final voice in [true, false]) {
+      final full = createStarterTasks(at, voice: voice).content.split('\n');
+      final wide = createStarterTasks(at, voice: voice, capture: false);
+      expect(wide.content.split('\n'), full.sublist(1));
+      final data = createOnboardingData(at: at, voice: voice, capture: false);
+      expect(data.notes.first.content.split('\n'), full.sublist(1));
+    }
+  });
+
+  test('examples made late at night wait for tomorrow morning', () {
+    final at = DateTime(2026, 12, 10, 23, 10);
+    final starter = createStarterTasks(at, voice: true);
+    final plan = buildTodayPlan([starter], at);
+    expect(plan.dueToday, isEmpty);
+    expect(plan.tomorrow.map((i) => i.text), contains('Plan the weekend'));
   });
 }

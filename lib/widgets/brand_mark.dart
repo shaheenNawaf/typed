@@ -14,6 +14,10 @@ class BrandMark extends StatelessWidget {
 
   const BrandMark({super.key, this.size = 18, this.fg, this.accent});
 
+  /// The middle of the full stop and its radius, in a mark of size 1.
+  static const stopAt = Offset(42.135 / 64, 50.785 / 64);
+  static const stopRadius = 5.835 / 64;
+
   @override
   Widget build(BuildContext context) {
     if (fg == null && accent == null) {

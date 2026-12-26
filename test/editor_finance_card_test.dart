@@ -8,7 +8,7 @@ import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
 import 'package:typed/widgets/editor_toolbar.dart';
-import 'package:typed/widgets/markdown_controller.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +133,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('body renders WYSIWYG: no overlay, syntax hidden off the cursor line',
+  testWidgets('body is rich text: a typed # makes a heading, no marks kept',
       (tester) async {
     final now = DateTime.now();
     await seed(
@@ -151,41 +151,19 @@ void main() {
     await pumpHome(tester, surface: const Size(390, 844));
     await openNote(tester, 'Draft');
 
-    expect(find.byKey(const Key('md-highlight-layer')), findsNothing);
-
-    final contentField = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          (w.decoration?.hintText ?? '').startsWith('Start writing'),
-    );
-    await tester.enterText(contentField, '# Title\n\nSome **bold** text');
-    await tester.pump();
-
-    final ctrl =
-        tester.widget<TextField>(contentField).controller!
-            as MarkdownEditingController;
-    // Storage stays pure markdown.
-    expect(ctrl.text, '# Title\n\nSome **bold** text');
-
-    final root = ctrl.buildTextSpan(style: null, withComposing: false);
-    final leaves = <TextSpan>[];
-    root.visitChildren((s) {
-      if (s is TextSpan && (s.text ?? '').isNotEmpty) leaves.add(s);
-      return true;
-    });
-    expect(leaves.map((s) => s.text).join(), '# Title\n\nSome **bold** text');
-
-    // Cursor sits on line 2: line 0's '# ' marker is hidden (fontSize 0.1),
-    // the cursor line's '**' markers stay visible (dimmed, full size).
-    final hash = leaves.firstWhere((s) => s.text == '# ');
-    expect(hash.style?.fontSize, 0.1);
-    final stars = leaves.where((s) => s.text == '**').toList();
-    expect(stars, isNotEmpty);
-    for (final s in stars) {
-      expect(s.style?.fontSize, isNot(0.1));
+    final q = tester.widget<QuillEditor>(find.byType(QuillEditor)).controller;
+    for (final ch in '# Title'.split('')) {
+      final at = q.selection.baseOffset;
+      q.replaceText(at, 0, ch, TextSelection.collapsed(offset: at + 1));
+      await tester.pump();
     }
-    final bold = leaves.firstWhere((s) => s.text == 'bold');
-    expect(bold.style?.fontWeight, FontWeight.w700);
+    await tester.pump();
+    // The marker is gone from the text; the line is a heading.
+    expect(q.document.toPlainText(), 'Title\n');
+    expect(
+      q.document.toDelta().toJson().last['attributes'],
+      {'header': 1},
+    );
 
     expectNoFlexOverflow(drainExceptions(tester));
   });
@@ -201,6 +179,40 @@ void main() {
     expect(find.textContaining('\u2212₱500.00', findRichText: true), findsOneWidget);
     expect(find.textContaining('₱-500.00', findRichText: true), findsNothing);
     expectNoFlexOverflow(drainExceptions(tester));
+  });
+
+  testWidgets('ledger rows: no pencil or ×; swipe left deletes, Undo restores',
+      (tester) async {
+    await seed([finNote([mkEntry(1), mkEntry(2)])], tab: 'notes');
+    await pumpHome(tester, surface: const Size(390, 844));
+    await openNote(tester, 'Card');
+
+    expect(find.byTooltip('Edit entry'), findsNothing);
+    expect(find.byTooltip('Delete entry'), findsNothing);
+    expect(find.text('Item 1'), findsOneWidget);
+
+    await tester.drag(find.text('Item 1'), const Offset(-260, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Item 1'), findsNothing);
+    expect(find.text('Entry deleted'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Item 1'), findsOneWidget);
+    expectNoFlexOverflow(drainExceptions(tester));
+  });
+
+  testWidgets('ledger day header reads weekday · date', (tester) async {
+    await seed([finNote([mkEntry(1)])], tab: 'notes');
+    await pumpHome(tester, surface: const Size(390, 844));
+    await openNote(tester, 'Card');
+
+    // Jan 1 2026 is a Thursday, well outside the relative-day window.
+    expect(find.text('THU · JAN 1'), findsOneWidget);
+    expect(find.text('1/1'), findsNothing);
   });
 
   testWidgets('short viewport: totals, entries and footer all reachable', (tester) async {
@@ -282,7 +294,7 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('text note still shows body toolbar and Preview chip', (tester) async {
+  testWidgets('text note shows the Task and Image row, and no Preview', (tester) async {
     final now = DateTime.now();
     await seed(
       [
@@ -300,7 +312,8 @@ void main() {
     await openNote(tester, 'Text No Editor');
 
     expect(find.byType(EditorToolbar), findsOneWidget);
-    expect(find.text('Preview'), findsOneWidget);
+    expect(find.byTooltip('Add a task line'), findsOneWidget);
+    expect(find.text('Preview'), findsNothing);
     expectNoFlexOverflow(drainExceptions(tester));
   });
 }

@@ -4,6 +4,7 @@ import '../models/note.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../utils/markdown_display.dart';
+import 'swipe_row.dart';
 import 'task_row.dart';
 
 /// The Tasks tab: every open task in one place, grouped by list. Each list
@@ -17,6 +18,12 @@ class TasksView extends StatefulWidget {
   final void Function(Note note, String text) onAddTask;
   final VoidCallback onNewList;
 
+  /// Swipe right on an open task: done, with Undo. Falls back to [onToggle].
+  final void Function(Note note, int lineIndex, String raw)? onSwipeDone;
+
+  /// Swipe left on an open task: move it to tomorrow, with Undo.
+  final void Function(Note note, int lineIndex, String raw)? onTomorrow;
+
   /// Desktop, nothing open: the view owns the main canvas, so it sits on the
   /// page background with Home's roomier top margin.
   final bool fullCanvas;
@@ -28,6 +35,8 @@ class TasksView extends StatefulWidget {
     required this.onOpenList,
     required this.onAddTask,
     required this.onNewList,
+    this.onSwipeDone,
+    this.onTomorrow,
     this.fullCanvas = false,
   });
 
@@ -41,6 +50,9 @@ class _TasksViewState extends State<TasksView> {
 
   final _expanded = <String>{};
   final _showDone = <String>{};
+
+  /// Each list's subtasks by parent line, from the last build.
+  var _subsOf = <String, Map<int, List<ChecklistItem>>>{};
 
   /// List order frozen for the life of the view: adding to or ticking in a
   /// list bumps its edit time, and re-sorting then yanked the card out from
@@ -62,13 +74,28 @@ class _TasksViewState extends State<TasksView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // Each list's tasks, without its subtasks: those sit under their task
+    // (an indented checklist line, as on Home) and are not counted on their
+    // own.
+    final subsOf = <String, Map<int, List<ChecklistItem>>>{};
     final groups = [
       for (final note in _stable(widget.lists))
-        (
-          note,
-          parseChecklist(note.content).where((i) => i.text.isNotEmpty).toList(),
-        ),
+        () {
+          final all = parseChecklist(
+            note.content,
+          ).where((i) => i.text.isNotEmpty).toList();
+          final subs = subsOf[note.id] = checklistSubtasks(note.content, all);
+          final isSub = {
+            for (final l in subs.values)
+              for (final s in l) s.lineIndex,
+          };
+          return (
+            note,
+            all.where((i) => !isSub.contains(i.lineIndex)).toList(),
+          );
+        }(),
     ];
+    _subsOf = subsOf;
     final active = groups
         .where((g) => g.$2.isEmpty || g.$2.any((i) => !i.done))
         .toList();
@@ -195,7 +222,7 @@ class _TasksViewState extends State<TasksView> {
     return Container(
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: c.border.withValues(alpha: 0.8)),
       ),
       child: child,
@@ -225,7 +252,7 @@ class _TasksViewState extends State<TasksView> {
               excludeSemantics: true,
               child: InkWell(
                 onTap: () => widget.onOpenList(note),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
                   child: Row(
@@ -236,7 +263,7 @@ class _TasksViewState extends State<TasksView> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: AppType.t15 + 1,
+                            fontSize: AppType.t15,
                             fontWeight: FontWeight.w600,
                             color: c.fg,
                           ),
@@ -253,12 +280,52 @@ class _TasksViewState extends State<TasksView> {
               ),
             ),
             for (final item in shown)
-              TaskRow(
+              SwipeRow(
                 key: ValueKey('${note.id}:${item.lineIndex}'),
-                done: false,
-                text: stripInlineMarkdown(item.text),
-                onToggle: () => widget.onToggle(note, item.lineIndex, true),
-                onTap: () => widget.onOpenList(note),
+                start: SwipeAction(
+                  icon: Icons.check_rounded,
+                  label: 'Done',
+                  color: c.accent,
+                  onCommit: () => widget.onSwipeDone != null
+                      ? widget.onSwipeDone!(note, item.lineIndex, item.text)
+                      : widget.onToggle(note, item.lineIndex, true),
+                ),
+                end: widget.onTomorrow == null
+                    ? null
+                    : SwipeAction(
+                        icon: Icons.east_rounded,
+                        label: 'Tomorrow',
+                        color: c.warning,
+                        onCommit: () =>
+                            widget.onTomorrow!(note, item.lineIndex, item.text),
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TaskRow(
+                      done: false,
+                      text: stripInlineMarkdown(item.text),
+                      onToggle: () =>
+                          widget.onToggle(note, item.lineIndex, true),
+                      onTap: () => widget.onOpenList(note),
+                    ),
+                    // Its subtasks, indented under it, ticked on their own.
+                    for (final sub
+                        in _subsOf[note.id]?[item.lineIndex] ?? const [])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 32),
+                        child: TaskRow(
+                          key: ValueKey('${note.id}:${sub.lineIndex}'),
+                          done: sub.done,
+                          dense: true,
+                          text: stripInlineMarkdown(sub.text),
+                          onToggle: () =>
+                              widget.onToggle(note, sub.lineIndex, !sub.done),
+                          onTap: () => widget.onOpenList(note),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             if (hidden > 0)
               _quietButton(
@@ -275,6 +342,10 @@ class _TasksViewState extends State<TasksView> {
             if (done.isNotEmpty) ...[
               TaskCompletedToggle(
                 count: done.length,
+                names: [
+                  for (final item in done.reversed)
+                    stripInlineMarkdown(item.text),
+                ],
                 expanded: showDone,
                 onToggle: () => setState(() {
                   if (!_showDone.remove(note.id)) _showDone.add(note.id);
@@ -303,7 +374,7 @@ class _TasksViewState extends State<TasksView> {
     final title = note.title.isEmpty ? 'Untitled' : note.title;
     return InkWell(
       onTap: () => widget.onOpenList(note),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
         child: Row(

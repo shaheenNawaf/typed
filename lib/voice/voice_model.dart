@@ -14,19 +14,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 class VoiceModel {
   VoiceModel._();
 
-  static const fileName = 'voice-shaper-v2.gguf';
+  static const fileName = 'voice-shaper-v3.gguf';
   static const url =
-      'https://github.com/shaheenNawaf/typed/releases/download/voice-model-v2/'
+      'https://github.com/shaheenNawaf/typed/releases/download/voice-model-v3/'
       '$fileName';
   static const sha256Hex =
-      '9f445847380e33f7ae22e64138e8c0ee323bb82c64555c9a22605d27557d327a';
+      'e0b29bf846d21da8bea91acba7d6dcd3dfa8771f63e0d776d8c206b65892fbb9';
   static const sizeBytes = 444414880;
 
   static const _enabledKey = 'voice_model_enabled_v1';
 
   /// Older models a phone may still have. One keeps working until the
   /// update is downloaded, then it is deleted.
-  static const _previous = ['voice-shaper-v1.gguf'];
+  static const _previous = ['voice-shaper-v2.gguf', 'voice-shaper-v1.gguf'];
 
   /// Android 64-bit only: the native library is built for arm64-v8a and
   /// x86_64 (see android/app/build.gradle.kts). Swappable for tests.

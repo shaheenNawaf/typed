@@ -20,16 +20,22 @@ void main() {
   test(
     'a phone with the old model keeps using it and is offered the update',
     () async {
-      await model('voice-shaper-v1.gguf').writeAsString('v1');
+      await model('voice-shaper-v2.gguf').writeAsString('v2');
       expect(await VoiceModel.isInstalled(), isTrue);
       expect(await VoiceModel.hasUpdate(), isTrue);
-      expect(await VoiceModel.activePath(), endsWith('voice-shaper-v1.gguf'));
+      expect(await VoiceModel.activePath(), endsWith('voice-shaper-v2.gguf'));
     },
   );
 
-  test('the current model wins and needs no update', () async {
+  test('a phone still on v1 keeps using it too', () async {
     await model('voice-shaper-v1.gguf').writeAsString('v1');
-    await model(VoiceModel.fileName).writeAsString('v2');
+    expect(await VoiceModel.hasUpdate(), isTrue);
+    expect(await VoiceModel.activePath(), endsWith('voice-shaper-v1.gguf'));
+  });
+
+  test('the current model wins and needs no update', () async {
+    await model('voice-shaper-v2.gguf').writeAsString('v2');
+    await model(VoiceModel.fileName).writeAsString('v3');
     expect(await VoiceModel.hasUpdate(), isFalse);
     expect(await VoiceModel.activePath(), endsWith(VoiceModel.fileName));
   });
@@ -41,10 +47,10 @@ void main() {
   });
 
   test('remove deletes old and new models', () async {
-    await model('voice-shaper-v1.gguf').writeAsString('v1');
-    await model(VoiceModel.fileName).writeAsString('v2');
+    await model('voice-shaper-v2.gguf').writeAsString('v2');
+    await model(VoiceModel.fileName).writeAsString('v3');
     await VoiceModel.remove();
     expect(await VoiceModel.isInstalled(), isFalse);
-    expect(model('voice-shaper-v1.gguf').existsSync(), isFalse);
+    expect(model('voice-shaper-v2.gguf').existsSync(), isFalse);
   });
 }

@@ -60,13 +60,27 @@ void main() {
     return saved!.items;
   }
 
+  /// + → Task: the capture box in a sheet.
+  Future<Finder> openTaskSheet(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Create'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Task'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    return find.widgetWithText(TextField, 'What’s on your mind?');
+  }
+
   Future<void> capture(WidgetTester tester, String text) async {
-    final field = find.widgetWithText(TextField, 'What’s on your mind?');
+    final field = await openTaskSheet(tester);
     await tester.enterText(field, text);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Add as task'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Task').last);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add task'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   testWidgets('undoing one captured task keeps the ones added after it',
@@ -183,7 +197,7 @@ void main() {
     await pumpApp(tester, [
       Note(id: 'n', title: 'Plain', content: 'x', tags: const []),
     ]);
-    final field = find.widgetWithText(TextField, 'What’s on your mind?');
+    final field = await openTaskSheet(tester);
     await tester.tap(field);
     await tester.pump();
     // The root shortcut layer must not claim bare letters while typing.

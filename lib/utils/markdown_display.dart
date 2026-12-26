@@ -1,4 +1,5 @@
 import '../models/note.dart';
+import 'task_dates.dart';
 
 /// Display-layer helpers for markdown-backed content.
 ///
@@ -30,6 +31,31 @@ List<ChecklistItem> parseChecklist(String content) {
     ));
   }
   return items;
+}
+
+/// Subtasks: checklist lines indented two or more spaces (a tab counts as
+/// four) under a less-indented checklist line, keyed by that parent's line
+/// index. Every line that is a subtask is in some list here.
+Map<int, List<ChecklistItem>> checklistSubtasks(
+  String content,
+  List<ChecklistItem> items,
+) {
+  final source = content.split('\n');
+  int indent(int i) => RegExp(
+    r'^[ \t]*',
+  ).firstMatch(source[i])![0]!.replaceAll('\t', '    ').length;
+  final subsOf = <int, List<ChecklistItem>>{};
+  for (var i = 0; i < items.length; i++) {
+    final level = indent(items[i].lineIndex);
+    if (level < 2) continue;
+    for (var j = i - 1; j >= 0; j--) {
+      if (indent(items[j].lineIndex) < level) {
+        (subsOf[items[j].lineIndex] ??= []).add(items[i]);
+        break;
+      }
+    }
+  }
+  return subsOf;
 }
 
 /// True when content has at least one checkbox line. Line-anchored: prose
@@ -116,29 +142,6 @@ String stripInlineMarkdown(String text) {
   return out.trim();
 }
 
-/// Multi-line plain-text rendering of markdown [content] for read-only display:
-/// block markers removed per line, inline markdown stripped, line breaks kept.
-/// Horizontal rules and pipe-leading table rows are dropped whole — neither has
-/// a sensible plain-text form. Unlike [contentPreview] this never collapses
-/// newlines and never truncates, so callers cap it with `maxLines` instead.
-/// Display only: storage is never rewritten.
-String plainProse(String content) {
-  final out = <String>[];
-  for (final raw in content.split('\n')) {
-    if (RegExp(r'^\s*---+\s*$').hasMatch(raw)) continue;
-    if (RegExp(r'^\s*\|.*$').hasMatch(raw)) continue;
-    final line = stripInlineMarkdown(
-      raw
-          .replaceAll(RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s*'), '')
-          .replaceAll(RegExp(r'^#{1,6}\s+'), '')
-          .replaceAll(RegExp(r'^\s*>\s+'), '')
-          .replaceAll(RegExp(r'^\s*[-+*]\s+'), ''),
-    );
-    if (line.isNotEmpty) out.add(line);
-  }
-  return out.join('\n');
-}
-
 /// One-line plain-text preview of markdown [content]: block syntax removed
 /// (checkbox markers INCLUDING the x — no stray-x artifacts), inline markdown
 /// stripped (code-span CONTENT kept), leftover brackets dropped, whitespace
@@ -146,13 +149,18 @@ String plainProse(String content) {
 /// Replaces both legacy strippers (home char-class and note_list chain) so
 /// every surface shows the same words.
 String contentPreview(String content, {int maxChars = 120}) {
+  // A task's date is said on the task row, not in a preview of the list.
   var text = content
+      .replaceAllMapped(
+        RegExp(r'^(\s*[-*+]\s+\[[ xX]\]\s*)(.*)$', multiLine: true),
+        (m) => '${m[1]}${stripTaskDate(m[2]!)}',
+      )
       .replaceAll(RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s*', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*---+\s*$', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*\|.*$', multiLine: true), '')
       .replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*>\s+', multiLine: true), '')
-      .replaceAll(RegExp(r'^\s*[-+]\s+', multiLine: true), '');
+      .replaceAll(RegExp(r'^\s*[-+•]\s+', multiLine: true), '');
   text = stripInlineMarkdown(text);
   text = text
       .replaceAll(RegExp(r'[\[\]]'), '')
@@ -184,7 +192,7 @@ String firstPreviewLine(String content) {
   var text = line
       .replaceAll(RegExp(r'^\s*[-*+]\s+\[[ xX]\]\s*'), '')
       .replaceAll(RegExp(r'^#{1,6}\s+'), '')
-      .replaceAll(RegExp(r'^\s*[-+>]\s+'), '');
+      .replaceAll(RegExp(r'^\s*[-+>•]\s+'), '');
   text = stripInlineMarkdown(text);
   return text.replaceAll(RegExp(r'[\[\]]'), '').trim();
 }

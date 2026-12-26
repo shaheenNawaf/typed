@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../home/spent_today.dart';
 import '../home/today_plan.dart';
 import '../home/week_recap.dart';
+import '../home/week_strip.dart';
+import '../home/review_queue.dart';
 import '../models/money_entry.dart';
 import '../models/note.dart';
 import '../models/budget.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
+import '../utils/app_version.dart';
 import '../utils/backup.dart';
 import '../utils/cutoff.dart';
 import '../utils/date_format.dart';
@@ -24,17 +28,22 @@ import '../utils/note_storage.dart';
 import '../utils/notifications.dart';
 import '../utils/onboarding.dart';
 import '../utils/recurrence.dart';
+import '../utils/release_notes.dart';
 import '../utils/task_dates.dart';
 import '../utils/templates.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/note_list.dart';
-import '../widgets/payday_dialogs.dart';
+import '../widgets/payday_sheets.dart';
+import '../widgets/ease_size.dart';
 import '../widgets/editor.dart';
 import '../widgets/mobile_nav.dart';
 import '../widgets/template_picker_sheet.dart';
 import '../widgets/finance_dashboard.dart';
+import '../widgets/create_menu.dart';
+import '../widgets/home_day.dart';
+import '../widgets/land_glow.dart';
 import '../widgets/home_modules.dart';
 import '../widgets/tasks_view.dart';
 import '../widgets/workspace_sheet.dart';
@@ -44,6 +53,7 @@ import '../widgets/workspace_header.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/voice_memo_sheet.dart';
 import '../widgets/voice_model_sheet.dart';
+import '../widgets/whats_new.dart';
 import '../voice/voice_model.dart';
 import '../voice/transcriber.dart';
 import '../voice/spend_parser.dart';
@@ -58,6 +68,10 @@ class HomeScreen extends StatefulWidget {
   /// it so time-of-day features don't flip depending on when they run.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
+
+  /// The build whose release notes Home offers. Tests pin it.
+  @visibleForTesting
+  static int Function() appBuild = () => kAppBuild;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -88,6 +102,8 @@ class _HomeScreenState extends State<HomeScreen>
   /// (or the pill is dismissed). Teaches the gesture without a snackbar that
   /// could queue in front of an Undo.
   static const _dockHintKey = 'dock_swipe_hint_seen_v1';
+  static const _dockHintFirstKey = 'dock_swipe_hint_first_v1';
+  static const _dockHintDays = 3;
 
   /// Tasks finished today, for Home's acknowledgement ("2 done today").
   /// Stored as "epochDay:count" and reset by a new day.
@@ -100,12 +116,18 @@ class _HomeScreenState extends State<HomeScreen>
   static const _doneLogKey = 'done_log_v1';
   final Map<int, int> _doneLog = {};
 
+  /// Tasks finished from Home today, for each section's done line.
+  static const _homeDoneKey = 'home_done_today_v1';
+  List<HomeDoneItem> _homeDone = [];
+  int _homeDoneDay = -1;
+
+  /// Captured payments waiting for one tap (see [ReviewItem]).
+  List<ReviewItem> _review = [];
+
   /// Monday's recap was hidden on this local day.
   static const _recapHiddenKey = 'recap_hidden_v1';
   int _recapHiddenDay = -1;
 
-  /// "From your notes": hidden for the rest of the day with "Not today".
-  static const _resurfaceHiddenKey = 'resurface_hidden_day_v1';
 
   /// What Home calls you ("Good evening, Sam"). Local only, optional.
   static const _displayNameKey = 'display_name_v1';
@@ -115,6 +137,10 @@ class _HomeScreenState extends State<HomeScreen>
   PaydaySettings _payday = PaydaySettings.standard;
   CutoffBudget? _cutoffBudget;
 
+  /// Home's week strip, folded away with the ⋯ beside the day.
+  static const _weekOpenKey = 'home_week_open_v1';
+  bool _weekOpen = true;
+
   /// The payday card was put away ("Later") on this local day.
   static const _paydaySeenKey = 'payday_card_seen_v1';
   int _paydaySeenDay = -1;
@@ -122,9 +148,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// "Left from today" was waved off ("Leave it") on this local day.
   static const _leftoverHiddenKey = 'leftover_dismissed_day_v1';
   int _leftoverHiddenDay = -1;
-  int _resurfaceHiddenDay = -1;
   bool _showDockHint = false;
-  bool _previewMode = false;
   bool _isLoading = true;
   Object? _loadError;
   Timer? _persistTimer;
@@ -142,6 +166,21 @@ class _HomeScreenState extends State<HomeScreen>
   String _financeMode = 'simple';
   bool _onboardingOpen = false;
   static const _onboardingCompleteKey = 'onboarding_flow_complete_v1';
+
+  /// The introduction was opened from Settings, not by a first launch.
+  bool _introReplay = false;
+
+  /// The introduction on its way out, over a Home that is already in use:
+  /// its dot flies to the full stop of the header's mark.
+  bool _introLeaving = false;
+  GlobalKey _introKey = GlobalKey();
+  BuildContext? _markAt;
+
+  /// Releases not looked at yet: Home's row, for a few days after an update.
+  static const _updatesSeenKey = 'updates_seen_build_v1'; // int
+  static const _updatesFirstKey = 'updates_row_first_v1'; // "build:epochDay"
+  static const _updatesDays = 7;
+  List<Release> _updates = const [];
   List<Budget> _budgets = [];
   Timer? _shellTimer;
   Timer? _savedResetTimer;
@@ -197,7 +236,6 @@ class _HomeScreenState extends State<HomeScreen>
           'financeCurrency': _financeCurrency,
           'financeMode': _financeMode,
           'showEditor': _showEditor,
-          'previewMode': _previewMode,
         }),
       );
     } catch (_) {}
@@ -213,7 +251,6 @@ class _HomeScreenState extends State<HomeScreen>
           notes.any((n) => n.id == noteId && !n.isDeleted && !n.isArchived)) {
         _currentNoteId = noteId;
         _showEditor = data['showEditor'] == true;
-        _previewMode = data['previewMode'] == true;
       }
       final filter = data['filter'] as String?;
       if (filter != null) _activeFilter = filter;
@@ -292,7 +329,12 @@ class _HomeScreenState extends State<HomeScreen>
         // widget payload from notes that don't have the home-screen ticks yet.
         await _drainWidgetToggles();
       } else {
-        final data = createOnboardingData();
+        final data = createOnboardingData(
+          at: HomeScreen.clock(),
+          voice: VoiceMemo.isSupported(),
+          // At this width the desktop layout has no + button.
+          capture: !mounted || MediaQuery.sizeOf(context).width < 1024,
+        );
         if (mounted) {
           setState(() {
             notes = data.notes;
@@ -301,7 +343,6 @@ class _HomeScreenState extends State<HomeScreen>
             _currentTab = 'home';
             _currentNoteId = null;
             _showEditor = false;
-            _previewMode = false;
             _contextPanelOpen = false;
           });
         }
@@ -314,18 +355,52 @@ class _HomeScreenState extends State<HomeScreen>
       _purgeExpiredTrash();
 
       final prefs = await SharedPreferences.getInstance();
-      var onboardingChanged = _appendWelcomeUpdate();
-      // Guides are seeded once and then never resurrected; deleting a guide
-      // used to bring it back on the next launch.
-      if (!(prefs.getBool('onboarded_v1') ?? false) &&
-          _ensureWorkspaceGuides()) {
-        onboardingChanged = true;
-      }
+      final onboardingChanged = _retireFinishedStarter();
       await prefs.setBool('onboarded_v1', true);
       if (onboardingChanged) _persistNow();
 
       _generateRecurringEntries();
       _showDockHint = !(prefs.getBool(_dockHintKey) ?? false);
+      if (_showDockHint) {
+        // The tip has its few days, then retires for good: it sits over the
+        // page, so it must not live there forever.
+        final today = DateTime.now().millisecondsSinceEpoch ~/ 86400000;
+        final first = prefs.getInt(_dockHintFirstKey);
+        if (first == null) {
+          await prefs.setInt(_dockHintFirstKey, today);
+        } else if (today - first >= _dockHintDays) {
+          _showDockHint = false;
+          await prefs.setBool(_dockHintKey, true);
+        }
+      }
+      final build = HomeScreen.appBuild();
+      if (!hasData) {
+        // A new install has nothing to catch up on.
+        await _saveUpdatesSeen(prefs);
+      } else {
+        final unseen = unseenReleases(
+          lastSeen: prefs.getInt(_updatesSeenKey),
+          build: build,
+          phone: VoiceMemo.isSupported(),
+        );
+        if (unseen.isNotEmpty) {
+          final today = localEpochDay(HomeScreen.clock());
+          final first = (prefs.getString(_updatesFirstKey) ?? '').split(':');
+          var since = first.length == 2 && first[0] == '$build'
+              ? int.tryParse(first[1])
+              : null;
+          // Written while the clock was ahead: it would never run out.
+          if (since != null && since > today) since = null;
+          if (since != null && today - since >= _updatesDays) {
+            await _saveUpdatesSeen(prefs);
+          } else {
+            if (since == null) {
+              await prefs.setString(_updatesFirstKey, '$build:$today');
+            }
+            _updates = unseen;
+          }
+        }
+      }
       final doneRaw = (prefs.getString(_doneTodayKey) ?? '').split(':');
       if (doneRaw.length == 2) {
         _doneTodayDay = int.tryParse(doneRaw[0]) ?? -1;
@@ -342,9 +417,18 @@ class _HomeScreenState extends State<HomeScreen>
       if (_doneTodayDay >= 0 && _doneToday > 0) {
         _doneLog.putIfAbsent(_doneTodayDay, () => _doneToday);
       }
+      _review = decodeReviewQueue(prefs.getString(reviewQueueKey));
+      try {
+        final j = jsonDecode(prefs.getString(_homeDoneKey) ?? '{}') as Map;
+        _homeDoneDay = j['day'] is int ? j['day'] as int : -1;
+        _homeDone = [
+          for (final e in (j['items'] as List? ?? const []))
+            ?HomeDoneItem.fromJson(e),
+        ];
+      } catch (_) {}
       _recapHiddenDay = prefs.getInt(_recapHiddenKey) ?? -1;
-      _resurfaceHiddenDay = prefs.getInt(_resurfaceHiddenKey) ?? -1;
       _paydaySeenDay = prefs.getInt(_paydaySeenKey) ?? -1;
+      _weekOpen = prefs.getBool(_weekOpenKey) ?? true;
       _leftoverHiddenDay = prefs.getInt(_leftoverHiddenKey) ?? -1;
       try {
         final pay = prefs.getString(PaydaySettings.prefsKey);
@@ -743,11 +827,85 @@ class _HomeScreenState extends State<HomeScreen>
     if (_currentTab == 'finance') {
       _showFinanceQuickSheet();
     } else {
-      _openTemplatePicker();
+      _openCreateMenu();
     }
   }
 
-  void _quickAddTransaction(String type) {
+  /// + → Task: type a line and it sorts itself into a task, money or a note
+  /// (the voice sheet, with a keyboard).
+  void _openQuickAdd() => TypeSheet.show(
+    context,
+    currencySymbol: currencySymbol(
+      _financeCurrency != 'all' ? _financeCurrency : 'PHP',
+    ),
+    onAddTasks: (tasks, spends) => _captureTasks(tasks, spends: spends),
+    onLogSpends: _logVoiceSpends,
+    onSaveNote: _captureNote,
+  );
+
+  /// Home capture -> a new note. A short single line becomes the title; a
+  /// longer thought keeps its full text as the body under a trimmed title.
+  void _captureNote(String text) {
+    final body = text.trim();
+    final lines = body.split('\n');
+    final first = lines.first.trim();
+    final single = lines.length == 1 && first.length <= 60;
+    String title = first;
+    if (first.length > 60) {
+      final cut = first.lastIndexOf(' ', 57);
+      title = '${first.substring(0, cut > 20 ? cut : 57)}…';
+    }
+    final note = Note(
+      id: generateId('n'),
+      title: title,
+      content: single ? '' : body,
+      tags: [],
+    );
+    setState(() => notes.insert(0, note));
+    _persistNow();
+    _showSnackBar(
+      'Saved to Notes',
+      onUndo: () {
+        setState(() => notes.removeWhere((n) => n.id == note.id));
+        _persistNow();
+      },
+    );
+  }
+
+  /// The + menu: Speak, Task, Expense, Note (docs/VISUAL-IDENTITY.md).
+  void _openCreateMenu() {
+    showCreateMenu(
+      context,
+      items: [
+        if (VoiceMemo.isSupported())
+          CreateMenuItem(
+            icon: Icons.mic_rounded,
+            label: 'Speak',
+            primary: true,
+            onTap: _openVoiceMemo,
+          ),
+        CreateMenuItem(
+          icon: Icons.check_circle_outline_rounded,
+          label: 'Task',
+          onTap: _openQuickAdd,
+        ),
+        CreateMenuItem(
+          icon: Icons.arrow_downward_rounded,
+          label: 'Expense',
+          onTap: () => _quickAddTransaction('expense', stay: true),
+        ),
+        CreateMenuItem(
+          icon: Icons.edit_note_rounded,
+          label: 'Note',
+          onTap: _openTemplatePicker,
+        ),
+      ],
+    );
+  }
+
+  /// [stay]: log from where you are (the + menu) instead of moving to the
+  /// Finance tab first.
+  void _quickAddTransaction(String type, {bool stay = false}) {
     var note = _monthlyFinanceNoteOrDraft();
     // Quick-add inherits the workspace's currency scope (05-C2): logging money while
     // scoped to USD must not silently create a PHP entry. 'all' (and simple mode,
@@ -757,10 +915,12 @@ class _HomeScreenState extends State<HomeScreen>
         effectiveScope != 'all' ? effectiveScope : note.currency;
     // Stay on the dashboard: the editor is deliberately NOT opened, so the
     // totals update in place behind the sheet instead of navigating away.
-    setState(() {
-      _activeFilter = 'finance';
-      _currentTab = 'finance';
-    });
+    if (!stay) {
+      setState(() {
+        _activeFilter = 'finance';
+        _currentTab = 'finance';
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       EntrySheet.show(
@@ -880,11 +1040,37 @@ class _HomeScreenState extends State<HomeScreen>
       _showSnackBar('$amount logged');
       return;
     }
+    if (entry.type == kTransfer) {
+      _showSnackBar('Transfer logged · $amount');
+      return;
+    }
     final isIncome = (entry.type ?? note.type) == 'income';
     final total = formatMinorAmount(isIncome ? earned : spent, dominant);
     final month = monthName(entry.date.month);
     _showSnackBar(
       '$amount logged · $month: $total ${isIncome ? 'in' : 'out'}',
+    );
+  }
+
+  /// Removes one money entry, with Undo. Id-based, mirroring editor.dart
+  /// _removeEntry: a captured index can go stale before the delete lands.
+  void _deleteEntry(String noteId, String entryId) {
+    final note = _noteById(noteId);
+    if (note == null) return;
+    final index = note.amounts.indexWhere((e) => e.id == entryId);
+    if (index == -1) return;
+    final removed = note.amounts.removeAt(index);
+    note.updatedAt = DateTime.now();
+    _persistNow();
+    setState(() {});
+    _showSnackBar(
+      'Entry deleted',
+      onUndo: () {
+        if (note.amounts.any((e) => e.id == removed.id)) return;
+        note.amounts.insert(index.clamp(0, note.amounts.length), removed);
+        _persistNow();
+        if (mounted) setState(() {});
+      },
     );
   }
 
@@ -907,27 +1093,9 @@ class _HomeScreenState extends State<HomeScreen>
         _persistNow();
         setState(() {});
       },
-      onDelete: () {
-        // Id-based, mirroring editor.dart _removeEntry: the captured index can go
-        // stale between opening the sheet and tapping Delete.
-        final index = note.amounts.indexWhere((e) => e.id == entryId);
-        if (index == -1) return;
-        final removed = note.amounts.removeAt(index);
-        note.updatedAt = DateTime.now();
-        _persistNow();
-        setState(() {});
-        // Delete sits next to Update and fires without a dialog; one
-        // mis-tap must stay recoverable.
-        _showSnackBar(
-          'Entry deleted',
-          onUndo: () {
-            if (note.amounts.any((e) => e.id == removed.id)) return;
-            note.amounts.insert(index.clamp(0, note.amounts.length), removed);
-            _persistNow();
-            if (mounted) setState(() {});
-          },
-        );
-      },
+      // Delete sits next to Update and fires without a dialog; one mis-tap
+      // must stay recoverable.
+      onDelete: () => _deleteEntry(noteId, entryId),
       currencySymbol: currencySymbol(entry.currency ?? note.currency),
       noteCurrency: note.currency,
       noteType: note.type,
@@ -1012,30 +1180,6 @@ class _HomeScreenState extends State<HomeScreen>
       }
     }
     return counts;
-  }
-
-  bool _appendWelcomeUpdate() {
-    final welcome = notes.cast<Note?>().firstWhere(
-      (note) => note?.id.endsWith('_welcome') == true,
-      orElse: () => null,
-    );
-    if (welcome == null || welcome.content.contains(kWelcomeUpdateMarker)) {
-      return false;
-    }
-    welcome.content = '${welcome.content.trim()}\n\n$kWelcomeUpdateContent';
-    welcome.updatedAt = DateTime.now();
-    return true;
-  }
-
-  bool _ensureWorkspaceGuides() {
-    final existingTitles = notes.map((note) => note.title).toSet();
-    final missing = createWorkspaceGuideNotes().where(
-      (guide) => !existingTitles.contains(guide.title),
-    );
-    final additions = missing.toList();
-    if (additions.isEmpty) return false;
-    notes.addAll(additions);
-    return true;
   }
 
   String _normalizeTag(String tag) =>
@@ -1201,6 +1345,12 @@ class _HomeScreenState extends State<HomeScreen>
           continue;
         }
         final effectiveType = e.type ?? n.type;
+        // Listed with the rest, in none of the totals.
+        if (effectiveType == kTransfer && inPeriod) {
+          allEntries.add((e, n));
+          entriesByNote.putIfAbsent(n.id, () => []).add(e);
+          noteIdsInPeriod.add(n.id);
+        }
         if (effectiveType != 'income' && effectiveType != 'expense') continue;
 
         if (inPeriod) {
@@ -1282,7 +1432,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!isVisibleFinanceNote(n)) continue;
       for (final e in n.amounts) {
         final t = e.type ?? n.type;
-        if (t == 'income' || t == 'expense') return true;
+        if (t == 'income' || t == 'expense' || t == kTransfer) return true;
       }
     }
     return false;
@@ -1753,25 +1903,26 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  void _showOnboarding() {
-    final existing = notes.where((n) => n.id.endsWith('_welcome'));
-    if (existing.isNotEmpty) {
-      _selectNote(existing.first.id);
-      _showSnackBar('Opened your welcome note');
-      return;
+  /// Settings > "How Typed works": the live guide note, or a new one. An
+  /// older welcome note is the user's and stays as it is.
+  void _openGuide() {
+    for (final n in notes) {
+      if (n.id.endsWith('_welcome') &&
+          n.title == kHowTypedWorksTitle &&
+          !n.isDeleted &&
+          !n.isArchived) {
+        _selectNote(n.id);
+        return;
+      }
     }
-    final data = createOnboardingData();
-    final welcome = data.notes.first;
-    setState(() {
-      // Only the welcome note: re-running this must not resurrect deleted
-      // guides or sample finance data.
-      notes = [welcome, ...notes];
-      _currentNoteId = welcome.id;
-      _showEditor = true;
-      _previewMode = true;
-    });
-    _storage.save(notes);
-    _showSnackBar('Welcome note created');
+    final guide = createGuideNote(
+      DateTime.now(),
+      voice: VoiceMemo.isSupported(),
+    );
+    setState(() => notes = [guide, ...notes]);
+    _persistNow();
+    _selectNote(guide.id);
+    _showSnackBar('Added to Notes');
   }
 
   void _openSettings() {
@@ -1780,7 +1931,14 @@ class _HomeScreenState extends State<HomeScreen>
       onExport: _exportNotes,
       onImport: _importNotes,
       onExportFinance: _exportFinance,
-      onShowOnboarding: _showOnboarding,
+      onOpenGuide: _openGuide,
+      onWhatsNew:
+          releasesUpTo(
+            HomeScreen.appBuild(),
+            phone: VoiceMemo.isSupported(),
+          ).isEmpty
+          ? null
+          : _openWhatsNew,
       onReplayIntro: _showOnboardingFlow,
       onNotificationsChanged: () => _syncNotifications(checkBudgets: true),
       onRemoveSamples: _hasSampleData ? _removeSampleData : null,
@@ -1788,6 +1946,12 @@ class _HomeScreenState extends State<HomeScreen>
       onEditName: _editDisplayName,
       onVoiceModel: VoiceMemo.isSupported() && VoiceModel.isSupported()
           ? () => VoiceModelSheet.show(context)
+          : null,
+      onVoiceLanguage: VoiceMemo.isSupported()
+          ? () => VoiceLanguageSheet.show(context)
+          : null,
+      onVoiceLog: VoiceMemo.isSupported()
+          ? () => VoiceLogSheet.show(context)
           : null,
       paydayLabel: _payday.label,
       onPayday: _editPayday,
@@ -1818,15 +1982,62 @@ class _HomeScreenState extends State<HomeScreen>
   bool get _hasSampleData =>
       _budgets.any((b) => b.isDemo) ||
       notes.any(
-        (n) => n.id.endsWith('_finance') || n.amounts.any((e) => e.isDemo),
+        (n) =>
+            n.id.endsWith('_finance') ||
+            (n.id.endsWith(kStarterSuffix) &&
+                withoutExamples(n.content) != n.content) ||
+            n.amounts.any((e) => e.isDemo),
       );
 
-  void _removeSampleData({bool notify = true}) {
+  /// The first day's example tasks, while they are still around.
+  bool get _hasExamples => notes.any(
+    (n) =>
+        !n.isDeleted &&
+        ((n.id.endsWith(kStarterSuffix) &&
+                withoutExamples(n.content) != n.content) ||
+            n.amounts.any((e) => e.isDemo)),
+  );
+
+  /// Example tasks all done: they have taught what they came to teach. The
+  /// user's own lines on that list stay.
+  bool _retireFinishedStarter() {
+    var changed = false;
+    final kept = <Note>[];
+    for (final n in notes) {
+      if (n.id.endsWith(kStarterSuffix) && examplesDone(n.content)) {
+        final rest = withoutExamples(n.content);
+        if (rest.trim().isEmpty && n.amounts.isEmpty) {
+          changed = true;
+          continue;
+        }
+        if (rest != n.content) {
+          n.content = rest; // the setter keeps the other lines' formatting
+          changed = true;
+        }
+      }
+      kept.add(n);
+    }
+    notes = kept;
+    return changed;
+  }
+
+  void _removeSampleData() {
     final previousNotes = List<Note>.of(notes);
     final previousAmounts = {
       for (final n in notes) n.id: List<MoneyEntry>.of(n.amounts),
     };
     final previousBudgets = _budgets;
+    // Example lists that keep lines of the user's, for Undo.
+    final cleared =
+        <
+          ({
+            Note note,
+            List<Map<String, dynamic>> doc,
+            String before,
+            String after,
+            String afterDoc,
+          })
+        >[];
     setState(() {
       for (final n in notes) {
         n.amounts.removeWhere((e) => e.isDemo);
@@ -1838,12 +2049,32 @@ class _HomeScreenState extends State<HomeScreen>
           .where((n) => !n.id.endsWith('_finance') || n.amounts.isNotEmpty)
           .toList();
       _budgets = _budgets.where((b) => !b.isDemo).toList();
+      final kept = <Note>[];
+      for (final n in notes) {
+        if (n.id.endsWith(kStarterSuffix)) {
+          final rest = withoutExamples(n.content);
+          if (rest.trim().isEmpty && n.amounts.isEmpty) continue;
+          if (rest != n.content) {
+            final doc = n.doc;
+            final before = n.content;
+            n.content = rest;
+            cleared.add((
+              note: n,
+              doc: doc,
+              before: before,
+              after: rest,
+              afterDoc: jsonEncode(n.doc),
+            ));
+          }
+        }
+        kept.add(n);
+      }
+      notes = kept;
     });
     _persistNow();
     _storage.saveBudgets(_budgets);
-    if (!notify) return;
     _showSnackBar(
-      'Sample finance data removed',
+      'Examples cleared',
       onUndo: () {
         if (!mounted) return;
         // Put back only what was removed, so anything created inside the
@@ -1861,6 +2092,22 @@ class _HomeScreenState extends State<HomeScreen>
             ..._budgets,
             ...previousBudgets.where((b) => !_budgets.any((x) => x.id == b.id)),
           ];
+          for (final e in cleared) {
+            // The doc too: bolding a line leaves the plain view as it was.
+            if (e.note.content == e.after &&
+                jsonEncode(e.note.doc) == e.afterDoc) {
+              e.note.doc = e.doc;
+              e.note.content = e.before;
+            } else {
+              // Edited since: put back only the lines that were taken out.
+              final left = e.after.split('\n');
+              final removed = [
+                for (final l in e.before.split('\n'))
+                  if (!left.remove(l)) l,
+              ];
+              e.note.content = '${removed.join('\n')}\n${e.note.content}';
+            }
+          }
         });
         _persistNow();
         _storage.saveBudgets(_budgets);
@@ -1869,25 +2116,92 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _showOnboardingFlow() {
-    setState(() => _onboardingOpen = true);
+    setState(() {
+      _introReplay = true;
+      _onboardingOpen = true;
+      _introLeaving = false;
+      _introKey = GlobalKey();
+    });
   }
 
-  void _completeOnboarding({
-    required bool includeSamples,
-    required String financeMode,
-  }) {
+  /// Keeps only what the introduction changed: a replay that is skipped
+  /// leaves every setting as it was.
+  void _completeOnboarding({PaydaySettings? payday, int? budget}) {
+    final first = !_introReplay;
+    // 0: the budget was cleared on its page.
+    final cutoffBudget = budget == null || budget == 0
+        ? null
+        : CutoffBudget(budget, _budgetCurrency(HomeScreen.clock()));
     setState(() {
       _onboardingOpen = false;
-      _financeMode = financeMode;
+      _introReplay = false;
+      _introLeaving = !MediaQuery.disableAnimationsOf(context);
+      if (payday != null) _payday = payday;
+      if (budget != null) _cutoffBudget = cutoffBudget;
+      if (first) _updates = const [];
     });
-    unawaited(_saveShellState());
-    if (!includeSamples) _removeSampleData(notify: false);
     unawaited(
-      SharedPreferences.getInstance().then(
-        (prefs) => prefs.setBool(_onboardingCompleteKey, true),
-      ),
+      SharedPreferences.getInstance().then((prefs) async {
+        await prefs.setBool(_onboardingCompleteKey, true);
+        if (first) await _saveUpdatesSeen(prefs);
+        if (payday != null) {
+          await prefs.setString(
+            PaydaySettings.prefsKey,
+            jsonEncode(payday.toJson()),
+          );
+        }
+        if (cutoffBudget != null) {
+          await prefs.setString(
+            CutoffBudget.prefsKey,
+            jsonEncode(cutoffBudget.toJson()),
+          );
+        } else if (budget != null) {
+          await prefs.remove(CutoffBudget.prefsKey);
+        }
+        // The Today widget counts down with these.
+        if ((payday != null || budget != null) && mounted) _persistNow();
+      }).catchError((_) {}),
     );
     unawaited(_drainStashedActions());
+  }
+
+  Future<void> _saveUpdatesSeen(SharedPreferences prefs) async {
+    final build = HomeScreen.appBuild();
+    // Never lowered, so going back a build doesn't repeat old notes.
+    if ((prefs.getInt(_updatesSeenKey) ?? -1) < build) {
+      await prefs.setInt(_updatesSeenKey, build);
+    }
+    await prefs.remove(_updatesFirstKey);
+  }
+
+  void _markUpdatesSeen() {
+    if (_updates.isNotEmpty) setState(() => _updates = const []);
+    unawaited(
+      SharedPreferences.getInstance()
+          .then(_saveUpdatesSeen)
+          .catchError((_) {}),
+    );
+  }
+
+  void _openWhatsNew() {
+    final all = releasesUpTo(
+      HomeScreen.appBuild(),
+      phone: VoiceMemo.isSupported(),
+    );
+    if (all.isEmpty) return;
+    // Unseen releases are always the newest ones, so the rest are earlier.
+    final shown = _updates.isEmpty ? [all.first] : _updates;
+    _markUpdatesSeen();
+    final voice = VoiceMemo.isSupported() && VoiceModel.isSupported();
+    unawaited(
+      showWhatsNewSheet(
+        context,
+        releases: shown,
+        earlier: all.sublist(shown.length),
+        hasVoiceUpdate: voice ? VoiceModel.hasUpdate : null,
+        onVoiceModel: voice ? () => VoiceModelSheet.show(context) : null,
+      ),
+    );
   }
 
   void _selectNote(String id) {
@@ -1899,7 +2213,6 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _currentNoteId = id;
       _showEditor = true;
-      _previewMode = note.content.isNotEmpty;
       final width = MediaQuery.of(context).size.width;
       if (width >= 1024 && _activeFilter == 'home') {
         // The desktop shell renders the editor only in the three-pane
@@ -1936,7 +2249,6 @@ class _HomeScreenState extends State<HomeScreen>
       _activeFilter = 'notes';
       _currentTab = 'notes';
       _showEditor = true;
-      _previewMode = false;
     });
     _persistNow();
   }
@@ -1979,16 +2291,26 @@ class _HomeScreenState extends State<HomeScreen>
           VoiceListTarget(n.id, n.title.trim().isEmpty ? 'Untitled list' : n.title),
       ],
       currencySymbol: currencySymbol(_voiceCurrency(finance)),
+      onTypeInstead: _openQuickAdd,
     );
     if (result == null || !mounted) return;
+    // The rows this lands as glow once (docs/VISUAL-IDENTITY.md).
+    Landed.mark(result.tasks.map(stripTaskDate));
     if (result.kind == VoiceKind.expense) {
-      _logVoiceSpends(result.spends);
+      _logVoiceSpends(result.spends, glow: true);
       return;
     }
+    // A list that also had money in it: the money is logged too, and its
+    // Undo rides on the list's snackbar.
+    final money = _logVoiceSpends(result.spends, glow: true, quiet: true);
     final target = result.appendToId == null ? null : _noteById(result.appendToId);
     if (target != null && result.tasks.isNotEmpty) {
-      _appendVoiceTasks(target, result.tasks);
+      _appendVoiceTasks(target, result.tasks, money: money);
       _scheduleVoiceReminders(target, result.taskItems);
+      return;
+    }
+    if (result.tasks.isEmpty && money != null) {
+      _showSnackBar(money.label, onUndo: money.undo);
       return;
     }
     final todo = result.kind == VoiceKind.todo;
@@ -2006,12 +2328,16 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted) return;
     final saved = todo ? 'List saved' : 'Saved to Notes';
     _showSnackBar(
-      reminders == 0
-          ? saved
-          : '$saved · ${reminders == 1 ? '1 reminder' : '$reminders reminders'} set',
+      [
+        saved,
+        if (reminders > 0)
+          '${reminders == 1 ? '1 reminder' : '$reminders reminders'} set',
+        if (money != null) money.short,
+      ].join(' · '),
       onUndo: () {
         setState(() => notes.removeWhere((n) => n.id == note.id));
         _persistNow();
+        money?.undo();
       },
     );
   }
@@ -2024,9 +2350,15 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// "Spent 250 on lunch" → an entry in this month's finance note, exactly
-  /// as quick-add would log it. Undo removes just these entries.
-  void _logVoiceSpends(List<VoiceSpend> spends) {
-    if (spends.isEmpty) return;
+  /// as quick-add would log it. Undo removes just these entries. [quiet]
+  /// skips the snackbar and returns its parts, for a caller that shows one
+  /// snackbar for a list and its money together.
+  ({String label, String short, VoidCallback undo})? _logVoiceSpends(
+    List<VoiceSpend> spends, {
+    bool glow = false,
+    bool quiet = false,
+  }) {
+    if (spends.isEmpty) return null;
     final note = _monthlyFinanceNoteOrDraft();
     final currency = _voiceCurrency(note);
     final now = DateTime.now();
@@ -2043,9 +2375,11 @@ class _HomeScreenState extends State<HomeScreen>
         type: sp.type,
         currency: currency != note.currency ? currency : null,
       ));
-      _onCategoryUsed(sp.category);
+      // "Transfer" is not something to budget for or pick as an expense.
+      if (sp.type != kTransfer) _onCategoryUsed(sp.category);
     }
-    if (added.isEmpty) return;
+    if (added.isEmpty) return null;
+    if (glow) Landed.mark(added.map((e) => e.id));
     setState(() {
       if (!notes.any((n) => n.id == note.id)) notes.insert(0, note);
       note.amounts.addAll(added);
@@ -2053,23 +2387,30 @@ class _HomeScreenState extends State<HomeScreen>
     });
     _persistNow();
     HapticFeedback.lightImpact();
-    final total = added.fold<int>(
+    final counted = added.where((e) => e.type != kTransfer);
+    final total = (counted.isEmpty ? added : counted).fold<int>(
       0,
       (sum, e) => sum + (e.type == 'income' ? -e.amount : e.amount),
     );
-    final label = added.length == 1
-        ? '${added.first.type == 'income' ? 'Income' : 'Expense'} logged · '
-            '${currencySymbol(currency)}${formatMinorAmount(added.first.amount, currency)}'
-        : '${added.length} entries logged · '
-            '${currencySymbol(currency)}${formatMinorAmount(total.abs(), currency)}';
-    _showSnackBar(
-      label,
-      onUndo: () {
-        final ids = added.map((e) => e.id).toSet();
-        setState(() => note.amounts.removeWhere((e) => ids.contains(e.id)));
-        _persistNow();
-      },
+    final amount = formatMinorAmount(
+      added.length == 1 ? added.first.amount : total.abs(),
+      currency,
     );
+    final label = added.length == 1
+        ? '${switch (added.first.type) {
+            'income' => 'Income',
+            kTransfer => 'Transfer',
+            _ => 'Expense',
+          }} logged · '
+            '$amount'
+        : '${added.length} entries logged · $amount';
+    void undo() {
+      final ids = added.map((e) => e.id).toSet();
+      setState(() => note.amounts.removeWhere((e) => ids.contains(e.id)));
+      _persistNow();
+    }
+    if (!quiet) _showSnackBar(label, onUndo: undo);
+    return (label: label, short: '$amount logged', undo: undo);
   }
 
   /// Reminders for dated tasks the user left the bell on for. Returns how
@@ -2092,7 +2433,11 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Voice memo tasks added to an existing list; Undo removes exactly the
   /// lines it added (not edits or ticks made since).
-  void _appendVoiceTasks(Note target, List<String> tasks) {
+  void _appendVoiceTasks(
+    Note target,
+    List<String> tasks, {
+    ({String label, String short, VoidCallback undo})? money,
+  }) {
     final lines = [
       for (final t in tasks) '- [ ] ${t.replaceAll('\n', ' ').trim()}',
     ];
@@ -2105,8 +2450,10 @@ class _HomeScreenState extends State<HomeScreen>
     _persistNow();
     final n = lines.length;
     _showSnackBar(
-      'Added ${n == 1 ? '1 task' : '$n tasks'} to ${target.title}',
+      'Added ${n == 1 ? '1 task' : '$n tasks'} to ${target.title}'
+      '${money == null ? '' : ' · ${money.short}'}',
       onUndo: () {
+        money?.undo();
         setState(() {
           final all = target.content.split('\n');
           for (final line in lines.reversed) {
@@ -2137,9 +2484,6 @@ class _HomeScreenState extends State<HomeScreen>
       _activeFilter = 'notes';
       _currentTab = 'notes';
       _showEditor = true;
-      _previewMode = template.type != null && template.type != 'text'
-          ? false
-          : template.content.isNotEmpty;
     });
     _persistNow();
   }
@@ -2186,41 +2530,6 @@ class _HomeScreenState extends State<HomeScreen>
     unawaited(
       SharedPreferences.getInstance()
           .then((prefs) => prefs.setString(_doneTodayKey, value))
-          .catchError((_) => false),
-    );
-  }
-
-  int get _doneTodayNow =>
-      _doneTodayDay == localEpochDay(DateTime.now()) ? _doneToday : 0;
-
-  /// One older page brought back each day — rediscovery, not a feed. Only
-  /// prose pages with something to read, untouched for a week; the pick is
-  /// stable for the day (seeded by the date) so Home doesn't reshuffle.
-  Note? _resurfaceNote(DateTime now) {
-    final today = localEpochDay(now);
-    if (_resurfaceHiddenDay == today) return null;
-    final cutoff = now.subtract(const Duration(days: 7));
-    final pool = notes
-        .where((n) =>
-            !n.isArchived &&
-            !n.isDeleted &&
-            !isSeedNote(n) &&
-            n.type != 'todo' &&
-            !isFinanceNote(n) &&
-            n.updatedAt.isBefore(cutoff) &&
-            _homeContentPreview(n.content).length >= 30)
-        .toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    if (pool.isEmpty) return null;
-    return pool[today % pool.length];
-  }
-
-  void _hideResurfaceToday() {
-    final today = localEpochDay(DateTime.now());
-    setState(() => _resurfaceHiddenDay = today);
-    unawaited(
-      SharedPreferences.getInstance()
-          .then((prefs) => prefs.setInt(_resurfaceHiddenKey, today))
           .catchError((_) => false),
     );
   }
@@ -2389,10 +2698,6 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  void _togglePreview() {
-    setState(() => _previewMode = !_previewMode);
-  }
-
   /// Set when the user closes the context panel; selecting another note
   /// then leaves it closed instead of popping it back open.
   bool _contextPanelDismissed = false;
@@ -2496,14 +2801,6 @@ class _HomeScreenState extends State<HomeScreen>
         icon: Icons.settings_outlined,
         onInvoke: _openSettings,
       ),
-      if (_currentNote != null)
-        CommandPaletteAction(
-          id: 'toggle-preview',
-          label: _previewMode ? 'Edit page' : 'Preview page',
-          description: 'Switch between writing and reading modes',
-          icon: _previewMode ? Icons.edit_outlined : Icons.visibility_outlined,
-          onInvoke: _togglePreview,
-        ),
       ..._noteSearchActions(),
     ];
   }
@@ -2635,9 +2932,20 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
     }
-    if (_onboardingOpen) {
-      return OnboardingScreen(onFinish: _completeOnboarding);
-    }
+    final introduction = _onboardingOpen || _introLeaving
+        ? OnboardingScreen(
+            key: _introKey,
+            onFinish: _completeOnboarding,
+            initialPayday: _payday,
+            initialBudget: _cutoffBudget,
+            currency: _budgetCurrency(HomeScreen.clock()),
+            now: HomeScreen.clock(),
+            leaving: _introLeaving,
+            landing: () => _markAt,
+            onLeft: () => setState(() => _introLeaving = false),
+          )
+        : null;
+    if (_onboardingOpen) return introduction!;
     return CallbackShortcuts(
       bindings: {
         // Ctrl/Cmd+N now matches the palette's "New blank note — Ctrl N"
@@ -2671,6 +2979,7 @@ class _HomeScreenState extends State<HomeScreen>
                 onDismiss: _closeCommandPalette,
               ),
             ),
+          if (introduction != null) Positioned.fill(child: introduction),
         ],
       ),
     );
@@ -2721,13 +3030,20 @@ class _HomeScreenState extends State<HomeScreen>
       tagLabel: _activeTag,
       noteTitle: currentTitle,
       isMobile: isMobile,
-      headerSearch: isMobile && _currentTab == 'home' && !_showEditor,
+      // Every tab opens the same way: the mark and Search, then the page
+      // title (Home's title is its day, drawn in the feed).
+      headerSearch: isMobile && !_showEditor,
+      pageTitle: isMobile && !_showEditor && _currentTab != 'home'
+          ? _workspaceSectionLabel
+          : null,
       onSearchTap: _openCommandPalette,
       onHome: () => _setFilter('home'),
       onSection: () => _setFilter(_activeFilter),
       // Phones navigate from the dock (swipe up); no corner hamburger.
       onMenu: null,
       onOpenCommandPalette: _openCommandPalette,
+      onMark: (at) => _markAt = at,
+      markStop: !_introLeaving,
     );
   }
 
@@ -2890,10 +3206,6 @@ class _HomeScreenState extends State<HomeScreen>
                                             onContentChange: _updateContent,
                                             onTaskToggled: _countDone,
                                             onImageAdded: _onImageAdded,
-                                            previewMode: _previewMode,
-                                            onTogglePreview: _togglePreview,
-                                            allNotes: notes,
-                                            onOpenNote: _openNoteById,
                                             onTypeChange: _updateType,
                                             onCurrencyChange: _updateCurrency,
                                             onAmountsChange: _updateAmounts,
@@ -3032,20 +3344,26 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
         ),
-        bottomNavigationBar: AnimatedSize(
-          duration: AppMotion.duration(context, AppMotion.page),
+        bottomNavigationBar: EaseSize(
+          duration: AppMotion.page,
           curve: AppMotion.emphasized,
           child: _showEditor
               ? const SizedBox.shrink()
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_showDockHint && _currentTab != 'home')
+                    // Only beside a full dock: while reading (dock tucked
+                    // away) the tip would sit over the page's rows.
+                    if (_showDockHint &&
+                        _currentTab != 'home' &&
+                        !_dockCollapsed)
                       _buildDockHint(),
                     MobileNav(
                   currentTab: _currentTab,
                   onTabChanged: _onTabChanged,
                   onCreate: _onDockCreate,
+                  onCreateHold:
+                      VoiceMemo.isSupported() ? _openVoiceMemo : null,
                   collapsed: _dockCollapsed,
                   onExpand: () => setState(() => _dockCollapsed = false),
                   onOpenNavigation: _openWorkspaceSheet,
@@ -3128,49 +3446,6 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                 ),
-                // Preview is a prose concept: lists and ledgers have none.
-                if (_currentNote == null ||
-                    (!isFinanceNote(_currentNote!) &&
-                        _currentNote!.type != 'todo'))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: InkWell(
-                      onTap: _togglePreview,
-                      borderRadius: BorderRadius.circular(AppRadius.chip),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: _previewMode
-                              ? context.colors.accentDim
-                              : context.colors.surface,
-                          border: Border.all(
-                            color: _previewMode
-                                ? context.colors.accent
-                                : context.colors.accent.withAlpha(150),
-                            width: 1.5,
-                          ),
-                          borderRadius: BorderRadius.circular(AppRadius.chip),
-                        ),
-                        child: Text(
-                          _previewMode ? 'Edit' : 'Preview',
-                          style: TextStyle(
-                            fontSize: AppType.t13_5,
-                            letterSpacing: 0.02,
-                            fontWeight: FontWeight.w600,
-                            color: context.colors.accent,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -3181,10 +3456,6 @@ class _HomeScreenState extends State<HomeScreen>
               onContentChange: _updateContent,
               onTaskToggled: _countDone,
               onImageAdded: _onImageAdded,
-              previewMode: _previewMode,
-              onTogglePreview: _togglePreview,
-              allNotes: notes,
-              onOpenNote: _openNoteById,
               onTypeChange: _updateType,
               onCurrencyChange: _updateCurrency,
               onAmountsChange: _updateAmounts,
@@ -3307,7 +3578,7 @@ class _HomeScreenState extends State<HomeScreen>
             Text(
               'Nothing open',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: AppType.t15,
                 fontWeight: FontWeight.w600,
                 color: c.fg,
               ),
@@ -3315,7 +3586,7 @@ class _HomeScreenState extends State<HomeScreen>
             const SizedBox(height: 4),
             Text(
               'Pick a page from the list, or press Ctrl N for a new one.',
-              style: TextStyle(fontSize: 13, color: c.muted),
+              style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
             ),
           ],
         ),
@@ -3331,6 +3602,34 @@ class _HomeScreenState extends State<HomeScreen>
       onToggle: _toggleChecklistItem,
       onOpenList: (note) => _selectNote(note.id),
       onAddTask: _appendTask,
+      onSwipeDone: (note, lineIndex, raw) {
+        _toggleChecklistItem(note, lineIndex, true);
+        _showSnackBar(
+          'Done: ${stripInlineMarkdown(splitTaskDate(raw, HomeScreen.clock()).text)}',
+          onUndo: () => _toggleChecklistByContent(
+            note.id,
+            raw,
+            expectedDone: true,
+          ),
+        );
+      },
+      onTomorrow: (note, lineIndex, raw) {
+        final now = HomeScreen.clock();
+        final split = splitTaskDate(raw, now);
+        final today = DateTime(now.year, now.month, now.day);
+        _moveTaskToDay(
+          TodayItem(
+            note: note,
+            lineIndex: lineIndex,
+            raw: raw,
+            text: split.text,
+            when: split.when,
+            standing: TaskStanding.undated,
+          ),
+          today.add(const Duration(days: 1)),
+          'Moved to tomorrow',
+        );
+      },
       onNewList: () => _createNoteFromTemplate(
         getNoteTemplates().firstWhere((t) => t.type == 'todo'),
       ),
@@ -3382,6 +3681,7 @@ class _HomeScreenState extends State<HomeScreen>
         financePeriod: _financePeriod,
         onFinancePeriodChanged: (p) => setState(() => _financePeriod = p),
         financeSimplePeriod: _financeSimplePeriod,
+        financePaceLine: _buildFinancePaceLine(),
         onFinanceSimplePeriodChanged: (p) =>
             setState(() => _financeSimplePeriod = p),
         financeCurrency: _financeCurrency,
@@ -3398,9 +3698,83 @@ class _HomeScreenState extends State<HomeScreen>
         onQuickAddEntry: _quickAddEntry,
         onQuickAddIncome: _quickAddIncome,
         onSelectEntry: _editEntryFromDashboard,
+        onDeleteEntry: _deleteEntry,
         financeDailyTotals: _last14DaySpend,
         onChecklistToggle: _toggleChecklistItem,
+        financeReview: _review,
+        onConfirmReview: (item) => _confirmReview([item]),
+        onDismissReview: _dismissReview,
+        onConfirmAllReview: () => _confirmReview(List.of(_review)),
       ),
+    );
+  }
+
+  void _saveReview() {
+    final raw = encodeReviewQueue(_review);
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setString(reviewQueueKey, raw))
+          .catchError((_) => false),
+    );
+  }
+
+  /// Counts captured payments: each becomes an entry in this month's
+  /// finance note (as quick-add would log it) and leaves the queue. Undo
+  /// puts them back exactly.
+  void _confirmReview(List<ReviewItem> items) {
+    if (items.isEmpty) return;
+    final note = _monthlyFinanceNoteOrDraft();
+    final added = <MoneyEntry>[];
+    for (final it in items) {
+      added.add(MoneyEntry(
+        id: generateId('m'),
+        amount: it.amount,
+        category: it.category,
+        date: it.date,
+        note: it.merchant.isEmpty ? null : it.merchant,
+        type: 'expense',
+        currency: it.currency != note.currency ? it.currency : null,
+      ));
+    }
+    final ids = items.map((i) => i.id).toSet();
+    setState(() {
+      if (!notes.any((n) => n.id == note.id)) notes.insert(0, note);
+      note.amounts.addAll(added);
+      note.updatedAt = DateTime.now();
+      _review = _review.where((r) => !ids.contains(r.id)).toList();
+    });
+    _persistNow();
+    _saveReview();
+    HapticFeedback.lightImpact();
+    final total = items.fold<int>(0, (a, i) => a + i.amount);
+    _showSnackBar(
+      items.length == 1
+          ? 'Logged · ${formatWholeAmount(total, items.first.currency)}'
+          : '${items.length} logged · '
+              '${formatWholeAmount(total, items.first.currency)}',
+      onUndo: () {
+        final entryIds = added.map((e) => e.id).toSet();
+        setState(() {
+          note.amounts.removeWhere((e) => entryIds.contains(e.id));
+          _review = [...items, ..._review]
+            ..sort((a, b) => b.date.compareTo(a.date));
+        });
+        _persistNow();
+        _saveReview();
+      },
+    );
+  }
+
+  void _dismissReview(ReviewItem item) {
+    setState(() => _review = _review.where((r) => r.id != item.id).toList());
+    _saveReview();
+    _showSnackBar(
+      'Removed from review',
+      onUndo: () {
+        setState(() => _review = [item, ..._review]
+          ..sort((a, b) => b.date.compareTo(a.date)));
+        _saveReview();
+      },
     );
   }
 
@@ -3445,24 +3819,57 @@ class _HomeScreenState extends State<HomeScreen>
     // look back at last week.
     final payday = _buildPaydayMoment(now);
     final moment = payday ?? _buildWeekRecapMoment(now);
-    final lead = moment == null || now.hour >= 18
-        ? ''
-        : payday != null
-            ? 'Payday. '
-            : 'New week. ';
 
+    final strip = buildWeekStrip(notes, _doneLog, now);
+    // The locked order (docs/VISUAL-IDENTITY.md, section 7): the day, the
+    // week, an update row for a few days after an update, the money line,
+    // the day's timeline, recent pages.
     final blocks = <Widget>[
-      _buildHomeIntro(now, plan, lead: lead),
-      HomeCaptureBar(
-        onSaveNote: _captureNote,
-        onAddTask: _captureTask,
-        onVoice: VoiceMemo.isSupported() ? _openVoiceMemo : null,
+      HomeDayTitle(
+        now: now,
+        weekOpen: _weekOpen,
+        onToggleWeek: () {
+          setState(() => _weekOpen = !_weekOpen);
+          final open = _weekOpen;
+          unawaited(
+            SharedPreferences.getInstance()
+                .then((prefs) => prefs.setBool(_weekOpenKey, open))
+                .catchError((_) => false),
+          );
+        },
       ),
-      if (notes.isEmpty) _buildHomeEmptyCta(),
+      HomeFold(
+        open: _weekOpen,
+        child: HomeWeekStrip(
+          days: strip.days,
+          currency: strip.currency,
+          now: now,
+        ),
+      ),
+      if (_updates.isNotEmpty)
+        HomeUpdateRow(
+          version: _updates.first.version,
+          onOpen: _openWhatsNew,
+          onDismiss: _markUpdatesSeen,
+        ),
+      if (moment == null) ?_buildHomeMoney(now),
       ?moment,
       ..._buildDayBlocks(plan, now),
-      if (moment == null) ?_buildHomeMoney(now),
-      if (recent.isNotEmpty)
+      if (_hasExamples)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _removeSampleData,
+            style: TextButton.styleFrom(
+              foregroundColor: context.colors.muted,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('Clear examples'),
+          ),
+        ),
+      if (recent.isEmpty)
+        _buildNotesEmpty()
+      else
         HomeRecent(
           items: [
             for (final n in recent)
@@ -3476,14 +3883,6 @@ class _HomeScreenState extends State<HomeScreen>
           onOpen: (n) => Future.microtask(() => _selectNote(n.id)),
           onViewAll: () => _onTabChanged('notes'),
         ),
-      if (_resurfaceNote(now) case final old?)
-        HomeResurfaceCard(
-          note: old,
-          preview: _homeContentPreview(old.content),
-          age: _ageLabel(old.updatedAt, now),
-          onOpen: () => Future.microtask(() => _selectNote(old.id)),
-          onDismiss: _hideResurfaceToday,
-        ),
     ];
 
     final body = SingleChildScrollView(
@@ -3491,8 +3890,10 @@ class _HomeScreenState extends State<HomeScreen>
         20,
         isDesktop ? 56 : 28,
         20,
-        // Clears the floating dock, which the page scrolls under.
-        32 + MediaQuery.paddingOf(context).bottom,
+        // Clears the floating dock, which the page scrolls under: 32 alone
+        // left the last block's action beneath the dock at full scroll.
+        (isDesktop ? 32 : MobileNav.occupiedHeight + 16) +
+            MediaQuery.paddingOf(context).bottom,
       ),
       child: Center(
         child: ConstrainedBox(
@@ -3501,7 +3902,8 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < blocks.length; i++) ...[
-                if (i > 0) SizedBox(height: i == 1 ? 24 : 32),
+                if (i > 0)
+                  SizedBox(height: i <= (_updates.isEmpty ? 2 : 3) ? 16 : 28),
                 blocks[i],
               ],
             ],
@@ -3529,24 +3931,29 @@ class _HomeScreenState extends State<HomeScreen>
       reminders: NotificationService.instance.taskReminderKeys.value,
       onOpen: (item) => _selectNote(item.note.id),
       onViewAll: () => _onTabChanged('tasks'),
-      onAdd: (text) => _captureTask(text, when: SpokenWhen(tomorrow)),
+      onAdd: (text) => _captureTasks(
+        [VoiceTask(text, SpokenWhen(tomorrow))],
+        added: 'Added to tomorrow',
+      ),
     );
-    if (_laterTonight(plan, now)) return [_buildToday(plan, now), tomorrowBlock];
-    final left = _leftovers(plan, now);
+    // The timeline stays at every hour (docs/home-redesign/final,
+    // "Evening"); the evening only adds help under it: one line to move
+    // what is still open, then tomorrow.
+    final left = [
+      for (final i in _leftovers(plan, now))
+        if (!(i.hasTime && i.when!.hour != null && i.when!.at.isAfter(now))) i,
+    ];
     return [
+      _buildToday(plan, now),
       if (left.isNotEmpty)
-        HomeLeftovers(
-          items: left,
+        HomeLeftoverLine(
+          count: left.length,
           onMoveAll: () => _moveTasksToTomorrow(left),
           onLeave: _hideLeftoversTonight,
-          onOpen: (item) => _selectNote(item.note.id),
         ),
       tomorrowBlock,
     ];
   }
-
-  bool _laterTonight(TodayPlan plan, DateTime now) =>
-      plan.dueToday.any((i) => i.hasTime && i.when!.at.isAfter(now));
 
   /// What Today listed and didn't get done: overdue, due today, and the
   /// undated tasks it showed on a busy day (not a quiet day's suggestions).
@@ -3603,34 +4010,82 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildToday(TodayPlan plan, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
-    return HomeToday(
+    final spent = spentToday(notes, now);
+    return HomeTimeline(
       plan: plan,
-      now: now,
-      doneToday: _doneTodayNow,
+      spent: spent.items,
+      currency: spent.currency,
+      onToggleSub: (item, sub) =>
+          _toggleChecklistItem(item.note, sub.lineIndex, !sub.done),
+      clock: () => HomeScreen.clock(),
+      doneToday: _homeDoneNow,
       reminders: NotificationService.instance.taskReminderKeys.value,
-      onComplete: (item) {
-        _toggleChecklistItem(item.note, item.lineIndex, true);
-        _showSnackBar(
-          'Done: ${item.text}',
-          // By content: the list may have changed since (lines added or
-          // removed above it), so the old index could untick another task.
-          onUndo: () => _toggleChecklistByContent(
-            item.note.id,
-            item.raw,
-            expectedDone: true,
-          ),
-        );
-      },
+      onComplete: _completeFromHome,
       onTomorrow: (item) => _moveTaskToDay(
         item,
         today.add(const Duration(days: 1)),
         'Moved to tomorrow',
       ),
-      onDoToday: (item) => _moveTaskToDay(item, today, 'Added to today'),
       onOpen: (item) => _selectNote(item.note.id),
-      onViewAll: () => _onTabChanged('tasks'),
+      onUndone: (d) {
+        _toggleChecklistByContent(d.noteId, d.raw, expectedDone: true);
+        _setHomeDone([
+          for (final x in _homeDoneNow)
+            if (x.key != d.key) x,
+        ]);
+      },
     );
   }
+
+  List<HomeDoneItem> get _homeDoneNow =>
+      _homeDoneDay == localEpochDay(HomeScreen.clock()) ? _homeDone : const [];
+
+  void _setHomeDone(List<HomeDoneItem> items) {
+    final day = localEpochDay(HomeScreen.clock());
+    setState(() {
+      _homeDoneDay = day;
+      _homeDone = items;
+    });
+    final value = jsonEncode({
+      'day': day,
+      'items': [for (final d in items) d.toJson()],
+    });
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setString(_homeDoneKey, value))
+          .catchError((_) => false),
+    );
+  }
+
+  /// A task finished on Home: ticked, joined to its section's done line,
+  /// with Undo.
+  void _completeFromHome(TodayItem item) {
+    _toggleChecklistItem(item.note, item.lineIndex, true);
+    final done = HomeDoneItem(
+      noteId: item.note.id,
+      raw: item.raw,
+      text: item.text,
+      group: item.group == TodayGroup.overdue ? TodayGroup.anyTime : item.group,
+    );
+    _setHomeDone([
+      for (final x in _homeDoneNow)
+        if (x.key != done.key) x,
+      done,
+    ]);
+    _showSnackBar(
+      'Done: ${item.text}',
+      // By content: the list may have changed since (lines added or
+      // removed above it), so the old index could untick another task.
+      onUndo: () {
+        _toggleChecklistByContent(item.note.id, item.raw, expectedDone: true);
+        _setHomeDone([
+          for (final x in _homeDoneNow)
+            if (x.key != done.key) x,
+        ]);
+      },
+    );
+  }
+
 
   /// Rewrites a task's date to [day] (keeping its time), carries its
   /// reminder along, and offers Undo.
@@ -3703,8 +4158,11 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// What's left until payday; hidden until money or a budget exists.
-  Widget? _buildHomeMoney(DateTime now) {
+  /// What's left until payday; an empty prompt until money or a budget exists.
+  /// The same money line Home shows, at the top of Finance; there a tap
+  /// sets the budget instead of opening the tab it is already on.
+  Widget? _buildFinancePaceLine() {
+    final now = HomeScreen.clock();
     final money = cutoffMoney(
       notes,
       cutoffFor(_payday, now),
@@ -3712,11 +4170,26 @@ class _HomeScreenState extends State<HomeScreen>
       now,
     );
     if (!money.anyLogged && _cutoffBudget == null) return null;
-    return HomePaydayCard(
+    return HomeMoneyLine(
       money: money,
-      now: now,
+      onOpen: _editCutoffBudget,
+      onSetBudget: _editCutoffBudget,
+    );
+  }
+
+  Widget? _buildHomeMoney(DateTime now) {
+    final money = cutoffMoney(
+      notes,
+      cutoffFor(_payday, now),
+      _cutoffBudget,
+      now,
+    );
+    if (!money.anyLogged && _cutoffBudget == null) return _buildMoneyEmpty(now);
+    return HomeMoneyLine(
+      money: money,
       onOpen: () => _onTabChanged('finance'),
       onSetBudget: _editCutoffBudget,
+      toReview: _review.length,
     );
   }
 
@@ -3772,7 +4245,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _editPayday() async {
-    final picked = await showPaydayPicker(context, _payday);
+    final picked = await showPaydaySheet(
+      context,
+      _payday,
+      now: HomeScreen.clock(),
+    );
     if (picked == null || !mounted) return;
     setState(() => _payday = picked);
     final prefs = await SharedPreferences.getInstance();
@@ -3780,14 +4257,28 @@ class _HomeScreenState extends State<HomeScreen>
     _persistNow(); // the Today widget counts down to the new payday
   }
 
+  /// The budget's currency, or the one a new budget would be in.
+  String _budgetCurrency(DateTime now) =>
+      _cutoffBudget?.currency ??
+      cutoffMoney(notes, cutoffFor(_payday, now), null, now).currency;
+
   Future<void> _editCutoffBudget() async {
     final now = HomeScreen.clock();
-    final currency = _cutoffBudget?.currency ??
-        cutoffMoney(notes, cutoffFor(_payday, now), null, now).currency;
-    final choice = await showCutoffBudgetDialog(
+    final cutoff = cutoffFor(_payday, now);
+    final currency = _budgetCurrency(now);
+    final last = cutoffMoney(
+      notes,
+      previousCutoff(_payday, cutoff),
+      null,
+      now,
+      currency: currency,
+    );
+    final choice = await showCutoffBudgetSheet(
       context,
       current: _cutoffBudget,
       currency: currency,
+      cutoffDays: cutoff.totalDays,
+      lastSpent: last.spent,
     );
     if (choice == null || !mounted) return;
     setState(() => _cutoffBudget = choice.budget);
@@ -3838,38 +4329,13 @@ class _HomeScreenState extends State<HomeScreen>
     return body == null ? 'Voice memo' : 'Voice memo · $body';
   }
 
-  /// Home capture -> a new note. A short single line becomes the title; a
-  /// longer thought keeps its full text as the body under a trimmed title.
-  void _captureNote(String text) {
-    final body = text.trim();
-    final lines = body.split('\n');
-    final first = lines.first.trim();
-    final single = lines.length == 1 && first.length <= 60;
-    String title = first;
-    if (first.length > 60) {
-      final cut = first.lastIndexOf(' ', 57);
-      title = '${first.substring(0, cut > 20 ? cut : 57)}…';
-    }
-    final note = Note(
-      id: generateId('n'),
-      title: title,
-      content: single ? '' : body,
-      tags: [],
-    );
-    setState(() => notes.insert(0, note));
-    _persistNow();
-    _showSnackBar(
-      'Saved to Notes',
-      onUndo: () {
-        setState(() => notes.removeWhere((n) => n.id == note.id));
-        _persistNow();
-      },
-    );
-  }
-
-  /// Home capture -> a task on the Inbox list (created on first use),
-  /// dated [when] if given (tomorrow's add row).
-  void _captureTask(String text, {SpokenWhen? when}) {
+  /// Home capture -> tasks on the Inbox list (created on first use). Money
+  /// typed on the same line is logged too, under the same Undo.
+  void _captureTasks(
+    List<VoiceTask> tasks, {
+    List<VoiceSpend> spends = const [],
+    String? added,
+  }) {
     Note? inbox;
     for (final n in notes) {
       if (n.type == 'todo' &&
@@ -3890,26 +4356,38 @@ class _HomeScreenState extends State<HomeScreen>
           type: 'todo',
         );
     final previous = target.content;
-    final line =
-        '- [ ] ${withTaskDate(text.replaceAll('\n', ' ').trim(), when)}';
+    final lines = [
+      for (final t in tasks)
+        '- [ ] ${withTaskDate(t.text.replaceAll('\n', ' ').trim(), t.when)}',
+    ];
     setState(() {
       if (created) notes.insert(0, target);
       target.content = previous.isEmpty || previous.endsWith('\n')
-          ? '$previous$line\n'
-          : '$previous\n$line\n';
+          ? '$previous${lines.join('\n')}\n'
+          : '$previous\n${lines.join('\n')}\n';
       target.updatedAt = DateTime.now();
     });
     _persistNow();
+    final money = _logVoiceSpends(spends, quiet: true);
     _showSnackBar(
-      when == null ? 'Added to Inbox' : 'Added to tomorrow',
-      // Undo removes only the line this capture added — restoring a
+      [
+        added ??
+            (lines.length == 1
+                ? 'Added to Inbox'
+                : '${lines.length} tasks added to Inbox'),
+        if (money != null) money.short,
+      ].join(' · '),
+      // Undo removes only the lines this capture added — restoring a
       // snapshot would also wipe tasks added or ticked since.
       onUndo: () {
+        money?.undo();
         setState(() {
-          final lines = target.content.split('\n');
-          final i = lines.lastIndexOf(line);
-          if (i != -1) lines.removeAt(i);
-          target.content = lines.join('\n');
+          final all = target.content.split('\n');
+          for (final line in lines.reversed) {
+            final i = all.lastIndexOf(line);
+            if (i != -1) all.removeAt(i);
+          }
+          target.content = all.join('\n');
           final leftover = target.content.trim().isEmpty;
           if (created && leftover) {
             notes.removeWhere((n) => n.id == target.id);
@@ -3922,182 +4400,33 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Zero-notes home: one explanation + one primary CTA (same action as the
   /// dock + button). Hidden as soon as any note exists.
-  Widget _buildHomeEmptyCta() {
-    final c = context.colors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(AppRadius.panel),
-        border: Border.all(color: c.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Nothing here yet',
-            style: TextStyle(
-              fontSize: AppType.t15,
-              fontWeight: FontWeight.w600,
-              color: c.fg,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Create a note, track an expense, or start a task list — '
-            'the + button does it all.',
-            style: TextStyle(fontSize: AppType.t12, height: 1.45, color: c.muted),
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: _openTemplatePicker,
-            icon: const Icon(Icons.add, size: 16),
-            label: const Text('Create your first note'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(44, 44),
-            ),
-          ),
-        ],
-      ),
+  /// Until payday, before anything real is logged: what the card will do
+  /// and the one action that starts it. Sample entries are demo data and
+  /// never count, so say so when they are what's there.
+  Widget _buildMoneyEmpty(DateTime now) {
+    return HomePaydayEmpty(
+      cutoff: cutoffFor(_payday, now),
+      now: now,
+      onLog: _quickAddEntry,
+      onChangePayday: _editPayday,
+      toReview: _review.length,
+      onReview: () => _onTabChanged('finance'),
+    );
+  }
+
+  /// Recent, before the first note of your own.
+  Widget _buildNotesEmpty() {
+    return HomeEmptySection(
+      label: 'RECENT',
+      icon: Icons.edit_note_rounded,
+      title: 'No notes yet',
+      action: 'Write a note',
+      onAction: _openTemplatePicker,
     );
   }
 
   Widget _buildMobileMenuBar() {
     return _buildWorkspaceHeader(isMobile: true);
-  }
-
-  /// Greeting and the date — nothing else competes with the first glance.
-  /// "3 weeks ago", "2 months ago" — how long a page has been resting.
-  static String _ageLabel(DateTime then, DateTime now) {
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(then.year, then.month, then.day))
-        .inDays;
-    if (days < 14) return '$days days ago';
-    if (days < 60) return '${days ~/ 7} weeks ago';
-    if (days < 365) return '${days ~/ 30} months ago';
-    final years = days ~/ 365;
-    return years == 1 ? 'a year ago' : '$years years ago';
-  }
-
-  /// One sentence that knows the day: what's due, what you've finished, or
-  /// that there's room to write. Encouraging, never a nag. The first part
-  /// is set in the foreground colour.
-  ({String strong, String rest}) _homeSubline(TodayPlan plan, DateTime now) {
-    final done = _doneTodayNow;
-    String tasks(int n) => n == 1 ? '1 task' : '$n tasks';
-    if (now.hour >= 18 && !_laterTonight(plan, now)) {
-      final left = _leftovers(plan, now).length;
-      final doneText = done > 0 ? '$done done today.' : '';
-      if (left > 0) {
-        return done > 0
-            ? (strong: doneText, rest: ' $left left over.')
-            : (strong: '$left left over', rest: ' from today.');
-      }
-      final tail = plan.tomorrow.isNotEmpty
-          ? 'Here’s tomorrow.'
-          : 'Nothing set for tomorrow yet.';
-      return done > 0
-          ? (strong: doneText, rest: ' $tail')
-          : (strong: '', rest: tail);
-    }
-    if (plan.isQuiet) {
-      if (done > 0) {
-        return (
-          strong: 'You finished ${tasks(done)} today.',
-          rest: ' Nothing else due.',
-        );
-      }
-      if (plan.undated.isEmpty) {
-        return (
-          strong: '',
-          rest: 'Nothing on your plate. A good moment to write.',
-        );
-      }
-      return (strong: '', rest: 'Nothing due today. A good day to write.');
-    }
-    final over = plan.overdue.length;
-    final left = plan.forToday + over;
-    if (done > 0) return (strong: '$left left today.', rest: ' $done done.');
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    final allYesterday = plan.overdue.every((i) => i.when!.day == yesterday);
-    final overText = allYesterday ? '$over from yesterday' : '$over overdue';
-    if (plan.forToday == 0) {
-      return (
-        strong: allYesterday ? '$over left from yesterday.' : '$over overdue.',
-        rest: '',
-      );
-    }
-    return (
-      strong: '${plan.forToday} for today',
-      rest: over == 0 ? '.' : ', $overText.',
-    );
-  }
-
-  /// Greeting, date, and one line about the day — nothing else competes
-  /// with the first glance.
-  Widget _buildHomeIntro(DateTime now, TodayPlan plan, {String lead = ''}) {
-    final subline = _homeSubline(plan, now);
-    final greeting = now.hour < 12
-        ? 'Good morning'
-        : now.hour < 18
-            ? 'Good afternoon'
-            : 'Good evening';
-    final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${weekdayName(now.weekday)}, ${monthName(now.month)} ${now.day}',
-            style: TextStyle(
-              fontSize: AppType.t13_5,
-              fontWeight: FontWeight.w500,
-              color: c.muted,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Semantics(
-            button: true,
-            hint: _displayName == null ? 'Add your name' : 'Change your name',
-            child: GestureDetector(
-              onTap: _editDisplayName,
-              child: Text(
-                _displayName == null ? greeting : '$greeting, $_displayName',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.8,
-                      color: c.fg,
-                    ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          AnimatedSwitcher(
-            duration: AppMotion.duration(context, AppMotion.base),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (lead.isNotEmpty) TextSpan(text: lead),
-                  if (subline.strong.isNotEmpty)
-                    TextSpan(
-                      text: subline.strong,
-                      style: TextStyle(
-                        color: c.fg,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  TextSpan(text: subline.rest),
-                ],
-              ),
-              key: ValueKey('$lead${subline.strong}${subline.rest}'),
-              style: TextStyle(fontSize: AppType.t15, color: c.muted),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Calendar-month finance totals for the home snapshot, scoped to the

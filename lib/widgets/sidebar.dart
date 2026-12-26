@@ -205,7 +205,7 @@ class _SidebarState extends State<Sidebar> {
                 'Typed',
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: isMobile ? 18 : 15,
+                  fontSize: isMobile ? AppType.t22 : AppType.t15,
                   fontWeight: FontWeight.w600,
                   color: c.sidebarFg,
                   letterSpacing: -0.2,
@@ -622,8 +622,8 @@ class _SidebarState extends State<Sidebar> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: isMobile
-                            ? (dense ? AppType.t13_5 + 0.5 : AppType.t15)
-                            : (dense ? AppType.t12 + 0.5 : AppType.t13_5),
+                            ? (dense ? AppType.t13_5 : AppType.t15)
+                            : (dense ? AppType.t12 : AppType.t13_5),
                         fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                         color: fg,
                       ),

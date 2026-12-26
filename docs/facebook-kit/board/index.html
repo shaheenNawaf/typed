@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Typed on Facebook</title>
+<meta name="claude:search" content="Three design directions for an app's Facebook page, each shown as a mock page with a cover, profile picture and three feed posts. Below them, the competitor pages each direction borrows from and a short posting plan. Looks like a brand pitch board on warm paper with coral accents.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Changa:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#F3F1EC,#121619);--panel:light-dark(#FFFFFF,#1B2126);--ink:light-dark(#1A242E,#EEF0F2);--mut:light-dark(#5F6B76,#9AA3AB);
+  --line:light-dark(#1A242E1a,#ffffff1c);--coral:light-dark(#CC4D3C,#FF7A66);--fb:light-dark(#FFFFFF,#242526);--fbline:light-dark(#E4E6EB,#3A3B3C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;margin:0;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px);font-weight:600}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:600}
+h3{font-size:20px;font-weight:600}
+p{margin:0;max-width:68ch}
+a{color:inherit}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+header{padding-block:48px 32px}
+header .in{display:grid;gap:14px}
+.lede{color:var(--mut);font-size:17px}
+.jump{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.jump a{text-decoration:none;padding:10px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-weight:500;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.jump a b{font-family:Outfit,sans-serif}
+.opt{padding-block:44px;border-top:1px solid var(--line)}
+.opt>.in{display:grid;gap:26px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
+@media(max-width:900px){.opt>.in{grid-template-columns:minmax(0,1fr)}}
+/* the mock page */
+.fbp{background:var(--fb);border:1px solid var(--fbline);border-radius:14px;overflow:hidden;box-shadow:0 14px 40px #1A242E1c}
+.cov{position:relative;aspect-ratio:1640/856;background:#ddd}
+.cov img{width:100%;height:100%;object-fit:cover;display:block}
+.who{display:flex;gap:16px;align-items:flex-end;padding:0 20px 14px;margin-top:-46px;position:relative}
+.av{width:108px;height:108px;border-radius:50%;border:4px solid var(--fb);overflow:hidden;flex:none;background:#fff}
+.av img{width:100%;height:100%;display:block}
+.who h3{font-size:26px}
+.who p{font-size:14px;color:var(--mut)}
+.feed{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 20px 20px}
+.feed img{width:100%;display:block;border-radius:8px;aspect-ratio:4/5;object-fit:cover;border:1px solid var(--fbline)}
+@media(max-width:520px){.feed{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.feed img:nth-child(3){display:none}.who h3{font-size:22px}.av{width:84px;height:84px}}
+/* the spec */
+.spec{display:grid;gap:18px}
+.spec .tag{display:inline-block;font:600 14px/1 Outfit,sans-serif;color:#fff;background:var(--coral);padding:8px 12px;border-radius:10px;justify-self:start}
+.kv{display:grid;gap:10px;margin:0}
+.kv div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.kv dt{color:var(--mut);font-size:14px}
+.kv dd{margin:0}
+.from{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.from figure{margin:0;display:grid;gap:6px}
+.from img{width:100%;aspect-ratio:1/1;object-fit:cover;object-position:top;border-radius:8px;display:block}
+.from figcaption{font-size:13px;color:var(--mut)}
+.pm{display:grid;gap:6px;font-size:15px}
+.pm div{display:flex;gap:10px}
+.pm i{font-style:normal;font-weight:700;color:var(--coral);flex:none;width:1em}
+.pick{background:var(--panel);border:2px solid var(--coral);border-radius:14px;padding:16px 18px;display:grid;gap:6px}
+/* research */
+.res{padding-block:44px;border-top:1px solid var(--line)}
+.res .in{display:grid;gap:22px}
+.grid9{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:16px}
+.grid9 figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.grid9 img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top;display:block}
+.grid9 figcaption{padding:10px 12px 12px;font-size:14px;color:var(--mut)}
+.grid9 figcaption b{display:block;color:var(--ink);font-family:Outfit,sans-serif;font-size:16px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+summary{cursor:pointer;font:600 18px/1.3 Outfit,sans-serif;min-height:28px}
+details ul{margin:12px 0 0;padding-left:20px;display:grid;gap:6px}
+.gm{font:800 1em/1 Changa,sans-serif;color:#8410FA}
+footer{padding-block:24px 56px;color:var(--mut);font-size:14px}
+a:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Typed on Facebook: three directions</h1>
+  <p class="lede">Each one is a full page: cover, profile picture and three posts from the four series (relatable, quiz, how-to). They are built from what nine competitors post on Facebook. Same app screens throughout; what changes is the look, the language and how Gamatek shows up.</p>
+  <nav class="jump" aria-label="Directions">
+    <a href="#a"><b>A</b> Kwentong Pera</a><a href="#b"><b>B</b> Si Gami</a><a href="#c"><b>C</b> Clean</a><a href="#research">Research</a>
+  </nav>
+</div></header>
+
+<main id="opts"></main>
+
+<section class="res" id="research"><div class="in">
+  <h2>Nine competitor pages, December 2026</h2>
+  <p class="lede">Expense trackers, Filipino money apps, and planner and habit apps. Viewed in your Chrome without interacting. Maya and YNAB wouldn't open from your account.</p>
+  <div class="grid9" id="refs"></div>
+  <details>
+    <summary>The posting plan (same for every direction)</summary>
+    <ul>
+      <li>Two Reels a week from the reels session; they carry reach. Images are the shop window.</li>
+      <li>One post a week from each series: relatable, quiz (answer the next day, the way GoTyme does), how-to.</li>
+      <li>Week 0: three seed posts and a pinned launch post. Week 1: the launch Reel the day the Play listing goes live.</li>
+      <li>Share posts into Filipino budgeting, ipon, freelancer and student groups, within each group's rules.</li>
+      <li>Track installs with UTM tags on the Play link, plus Reel views past 3 seconds, saves, comments and shares.</li>
+    </ul>
+  </details>
+</div></section>
+
+<footer><div class="in">Files: C:\Users\shahe\AppData\Local\Temp\fbkit\ (A_*, B_*, C_* at full size). Covers 1640 × 856, posts 1080 × 1350, profiles 1024 × 1024.</div></footer>
+
+<script>
+{
+const O=[
+ {id:'a',k:'A',name:'Kwentong Pera',bio:'Saan napunta ang sweldo mo? Sabihin mo lang kay Typed.',
+  tone:'Taglish, wry, about real money moments. Peso amounts are the headlines.',
+  gama:'Wordmark only: a small "a gamatek" in its own lettering, quiet.',
+  look:'Big colour blocks (ink, coral, paper), one huge headline, a receipt or a real screen.',
+  from:[['cleo','Cleo: editorial colour blocks and money explainers'],['gotyme','GoTyme: the quiz, then an "Answer" post']],
+  pros:['Most Pinoy, and the money pain sells itself','Stands out in a feed of blue fintech posts','Gamatek stays out of the way'],
+  cons:['Leans money-first; tasks and notes get fewer posts']},
+ {id:'b',k:'B',name:'Si Gami',bio:'Kwento mo lang ang gastos mo. Ako na bahala. Type it or say it.',
+  tone:'Taglish, playful. Gami talks to people in speech bubbles.',
+  gama:'Gami himself is the host, in his poses, plus "a gamatek" in purple.',
+  look:'Paper and lavender, Gami in every post, Gamatek\'s handwritten Caveat for his lines.',
+  from:[['finch','Finch: a mascot doing relatable jokes'],['duolingo','Duolingo: the mascot and quiz posts']],
+  pros:['Mascots get the most comments and shares on Facebook','Gives Gamatek real presence'],
+  cons:['People may think the app is called Gami','Gami\'s purple and orange compete with Typed\'s coral','Only a few poses exist; more need drawing']},
+ {id:'c',k:'C',name:'Clean',bio:'Type it or say it. Notes, tasks and money, sorted.',
+  tone:'English, calm and product-first, for a regional or international audience.',
+  gama:'Gami\'s icon with "by gamatek".',
+  look:'Warm white, a real screen in a real phone, one headline, a soft coral shape.',
+  from:[['todoist','Todoist: "What\'s new" cards'],['gotyme','GoTyme: a phone with the real UI']],
+  pros:['Looks like a mature product','Matches the Play Store screenshots','Easiest to keep consistent'],
+  cons:['Least distinctive in a Filipino feed','English loses some of the Taglish charm']}
+];
+const pick='a';
+document.getElementById('opts').innerHTML=O.map(o=>`
+<section class="opt" id="${o.id}"><div class="in">
+  <div class="fbp">
+    <div class="cov"><img src="img/${o.k}_cover.webp" alt="Option ${o.k} cover photo"></div>
+    <div class="who"><div class="av"><img src="img/${o.k}_profile.webp" alt="Profile picture"></div>
+      <div><h3>Typed</h3><p>App page · ${o.bio}</p></div></div>
+    <div class="feed">${[1,2,3].map(i=>`<img src="img/${o.k}_p${i}.webp" alt="Option ${o.k} post ${i}" loading="lazy">`).join('')}</div>
+  </div>
+  <div class="spec">
+    <span class="tag">${o.k} · ${o.name}</span>
+    <dl class="kv">
+      <div><dt>Tone</dt><dd>${o.tone}</dd></div>
+      <div><dt>Look</dt><dd>${o.look}</dd></div>
+      <div><dt>Gamatek</dt><dd>${o.gama}</dd></div>
+    </dl>
+    <div class="from">${o.from.map(([r,t])=>`<figure><img src="img/ref_${r}.webp" alt="${t}" loading="lazy"><figcaption>${t}</figcaption></figure>`).join('')}</div>
+    <div class="pm">${o.pros.map(t=>`<div><i>+</i>${t}</div>`).join('')}${o.cons.map(t=>`<div><i>−</i>${t}</div>`).join('')}</div>
+    ${o.id===pick?`<div class="pick"><h3>My pick</h3><p>It's the most Filipino of the three and turns the "saan napunta?" pain into the headline. Gami could still guest in an occasional "Tip ni Gami" post.</p></div>`:''}
+  </div>
+</div></section>`).join('');
+const R=[['gcash','GCash','Numbered how-to carousels in one frame; weekly deal cards'],['gotyme','GoTyme','Quiz posts with an "Answer" follow-up; phone in hand'],['cleo','Cleo','Editorial colour blocks; behavioural-money explainers'],['finch','Finch','Mascot memes: "I got nothing done today"'],['duolingo','Duolingo','Its own lesson screens as questions'],['todoist','Todoist','"What\'s new" cards, memes about overdue tasks'],['monzo','Monzo','One giant headline on the cover; coral explainers'],['notion','Notion','Feature name as the headline over a UI crop'],['moneylover','Money Lover','Plain feature screenshots: 27K followers. What to avoid']];
+document.getElementById('refs').innerHTML=R.map(([f,n,t])=>`<figure><img src="img/ref_${f}.webp" alt="${n} Facebook photos" loading="lazy"><figcaption><b>${n}</b>${t}</figcaption></figure>`).join('');
+}
+</script>
+</body>
+</html>

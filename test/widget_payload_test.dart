@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typed/models/note.dart';
 import 'package:typed/utils/note_storage.dart';
-import 'package:typed/utils/image_paths.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -136,29 +135,6 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final decoded = jsonDecode(prefs.getString('widget_recent_v1')!) as List;
       expect(decoded.first['preview'], 'buy milk');
-    });
-  });
-
-  group('resolveImagePath', () {
-    test('decodes Windows drive-letter schemes and %20', () {
-      final uri = Uri.parse('c:/Users/John%20Smith/x.png');
-      expect(
-        resolveImagePath(uri, windows: true),
-        r'c:\Users\John Smith\x.png',
-      );
-    });
-
-    test('handles proper file URIs on Windows', () {
-      final uri = Uri.parse('file:///C:/Users/John%20Smith/x.png');
-      expect(
-        resolveImagePath(uri, windows: true),
-        r'C:\Users\John Smith\x.png',
-      );
-    });
-
-    test('leaves POSIX paths alone when not on Windows', () {
-      final uri = Uri.parse('/home/user/a%20b.png');
-      expect(resolveImagePath(uri), '/home/user/a b.png');
     });
   });
 }

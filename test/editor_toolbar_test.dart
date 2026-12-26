@@ -4,60 +4,51 @@ import 'package:typed/theme/palettes.dart';
 import 'package:typed/widgets/editor_toolbar.dart';
 
 void main() {
-  Widget wrap(double width, {bool rawMode = false, VoidCallback? onToggleRaw}) => MaterialApp(
-      theme: ThemeData(
-        useMaterial3: true,
-        extensions: <ThemeExtension<dynamic>>[kPalettes.first.light],
-      ),
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: width,
-            child: EditorToolbar(
-              onInsertMD: (_) {},
-              onInsertLine: (_) {},
-              onInsertTable: (_, __, ___) {},
-              previewMode: false,
-              onTogglePreview: () {},
-              wordCount: 0,
-              rawMode: rawMode,
-              onToggleRaw: onToggleRaw,
+  Widget wrap({required VoidCallback onAddTask, VoidCallback? onImagePick}) =>
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          extensions: <ThemeExtension<dynamic>>[kPalettes.first.light],
+        ),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 390,
+              child: EditorToolbar(
+                onAddTask: onAddTask,
+                onImagePick: onImagePick,
+                wordCount: 12,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-  testWidgets('collapsed mobile row has no word-count badge', (tester) async {
+  testWidgets('one fixed row: Task, Image and the word count', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(wrap(390));
-    await tester.pump();
-    expect(find.text('0 w'), findsNothing);
-    expect(find.text('H2'), findsOneWidget);
-  });
+    var tasks = 0;
+    await tester.pumpWidget(wrap(onAddTask: () => tasks++, onImagePick: () {}));
 
-  testWidgets('expanded mobile row shows the word-count badge', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(wrap(390));
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.more_horiz));
-    await tester.pumpAndSettle();
-    expect(find.text('0 w'), findsOneWidget);
-  });
+    expect(find.text('Task'), findsOneWidget);
+    expect(find.text('Image'), findsOneWidget);
+    expect(find.text('12 w'), findsOneWidget);
+    // No formatting, preview or expand controls.
+    for (final gone in ['H2', 'Preview', 'Raw', 'Styled']) {
+      expect(find.text(gone), findsNothing);
+    }
+    expect(find.byIcon(Icons.more_horiz), findsNothing);
+    expect(tester.getSize(find.byType(EditorToolbar)).height, 60);
 
-  testWidgets('raw toggle label renders on one line', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(wrap(390, rawMode: true, onToggleRaw: () {}));
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.more_horiz));
-    await tester.pumpAndSettle();
-    expect(find.text('Styled'), findsOneWidget);
+    await tester.tap(find.text('Task'));
+    expect(tasks, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('without an image picker, only Task shows', (tester) async {
+    await tester.pumpWidget(wrap(onAddTask: () {}));
+    expect(find.text('Image'), findsNothing);
+    expect(find.text('Task'), findsOneWidget);
   });
 }

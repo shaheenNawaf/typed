@@ -176,66 +176,24 @@ void main() {
     expectNoFlexOverflow(drainExceptions(tester));
   });
 
-  testWidgets('a heading in the prose makes the description read-only',
-      (tester) async {
-    await seed(
-      [finNote([mkEntry(1)], content: '## September\nRent and groceries')],
-      tab: 'notes',
-    );
-    await pumpHome(tester, surface: const Size(390, 844));
-    await openNote(tester, 'Card');
+  for (final prose in [
+    '## September\nRent and groceries',
+    '- Rent\n- Groceries',
+    'Item | Amount\nRent | 500',
+  ]) {
+    testWidgets('formatted-looking prose stays plain, editable text: '
+        '${prose.split('\n').first}', (tester) async {
+      await seed([finNote([mkEntry(1)], content: prose)], tab: 'notes');
+      await pumpHome(tester, surface: const Size(390, 844));
+      await openNote(tester, 'Card');
 
-    expect(
-      find.text('This note has formatted text. Open source to edit.'),
-      findsOneWidget,
-    );
-    expect(descField(), findsNothing);
-    expect(find.textContaining('September'), findsOneWidget);
-    expect(find.textContaining('##'), findsNothing);
-    expectNoFlexOverflow(drainExceptions(tester));
-  });
+      expect(descField(), findsOneWidget);
+      expect(tester.widget<TextField>(descField()).controller!.text, prose);
+      expectNoFlexOverflow(drainExceptions(tester));
+    });
+  }
 
-  testWidgets('a markdown list in the prose makes the description read-only',
-      (tester) async {
-    await seed(
-      [finNote([mkEntry(1)], content: '- Rent\n- Groceries')],
-      tab: 'notes',
-    );
-    await pumpHome(tester, surface: const Size(390, 844));
-    await openNote(tester, 'Card');
-
-    expect(
-      find.text('This note has formatted text. Open source to edit.'),
-      findsOneWidget,
-    );
-    expect(descField(), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is Text && (w.data ?? '').startsWith('- '),
-      ),
-      findsNothing,
-    );
-    expectNoFlexOverflow(drainExceptions(tester));
-  });
-
-  testWidgets('a markdown table in the prose makes the description read-only',
-      (tester) async {
-    await seed(
-      [finNote([mkEntry(1)], content: 'Item | Amount\nRent | 500')],
-      tab: 'notes',
-    );
-    await pumpHome(tester, surface: const Size(390, 844));
-    await openNote(tester, 'Card');
-
-    expect(
-      find.text('This note has formatted text. Open source to edit.'),
-      findsOneWidget,
-    );
-    expect(descField(), findsNothing);
-    expectNoFlexOverflow(drainExceptions(tester));
-  });
-
-  testWidgets('a regular text note still shows the full markdown editor',
+  testWidgets('a regular text note shows the plain editor and its toolbar',
       (tester) async {
     await seed(
       [

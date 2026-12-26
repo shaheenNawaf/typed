@@ -40,11 +40,8 @@ List<NoteTemplate> getNoteTemplates() {
       name: 'Daily journal',
       icon: Icons.menu_book_outlined,
       title: 'Journal — $today',
-      content: '# $today\n\n'
-          '## Mood\n\n\n\n'
-          '## Wins\n\n\n\n'
-          '## Lessons\n\n\n\n'
-          '## Tomorrow\n\n',
+      // Plain labels: notes are plain text, and the title carries the date.
+      content: 'Mood:\n\n\nWins:\n\n\nLessons:\n\n\nTomorrow:\n',
       preview: 'Track wins, lessons, and tomorrow\'s focus.',
       tags: ['journal'],
     ),
@@ -52,12 +49,7 @@ List<NoteTemplate> getNoteTemplates() {
       name: 'Meeting notes',
       icon: Icons.groups_outlined,
       title: 'Meeting — $today',
-      content: '# Meeting — $today\n\n'
-          '## Attendees\n\n\n\n'
-          '## Agenda\n\n\n\n'
-          '## Notes\n\n\n\n'
-          '## Action items\n'
-          '- [ ] \n',
+      content: 'Attendees:\n\n\nAgenda:\n\n\nNotes:\n\n\nAction items:\n- [ ] \n',
       preview: 'Capture attendees, agenda, and action items.',
       tags: ['meeting'],
     ),
@@ -65,8 +57,7 @@ List<NoteTemplate> getNoteTemplates() {
       name: 'Daily expenses',
       icon: Icons.account_balance_wallet_outlined,
       title: 'Expenses — $today',
-      content: '# Expenses — $today\n\n'
-          '_Track your daily spend._\n',
+      content: '',
       preview: 'Log your daily spend with auto-totals.',
       tags: ['finance'],
       type: 'expense',

@@ -7,6 +7,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.z4yed.typed/widget"
+    private var soundBox: SoundBox? = null
 
     // Queued rather than a single var: two widget taps in quick succession used
     // to overwrite each other and the first action was silently lost. Dart
@@ -63,6 +64,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (!replayedLaunch) handleIntent(intent)
+        soundBox = SoundBox(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -93,6 +95,12 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        soundBox?.close()
+        soundBox = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun handleIntent(intent: Intent?) {

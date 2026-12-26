@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:typed/utils/date_format.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
@@ -13,6 +14,8 @@ import 'package:typed/widgets/mobile_nav.dart';
 /// initialize never completes against unmocked channels, which stalled the
 /// shell on its loading screen and made earlier diagnostics report a
 /// mobile layout that was never actually reached.
+final _months = [for (var m = 1; m <= 12; m++) monthName(m)];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -77,7 +80,7 @@ void main() {
       // stay invisible in renderers whose animation clock is frozen).
       expect(
         find.byWidgetPredicate(
-          (w) => w is Text && (w.data ?? '').startsWith('Good '),
+          (w) => w is Text && _months.contains(w.data),
         ),
         findsOneWidget,
       );
@@ -91,7 +94,7 @@ void main() {
       );
 
       final greeting = find.byWidgetPredicate(
-        (w) => w is Text && (w.data ?? '').startsWith('Good '),
+        (w) => w is Text && _months.contains(w.data),
       ).first;
       expect(
         tester.getTopLeft(greeting).dy,

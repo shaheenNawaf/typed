@@ -66,13 +66,14 @@ void main() {
     String tab = 'tasks',
     String? filter,
     Size size = const Size(390, 844),
+    List<Note>? notes,
   }) async {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
       'onboarding_flow_complete_v1': true,
       'shell_state_v1': '{"filter":"${filter ?? tab}","tab":"$tab"}',
     });
-    await NoteStorage().save(fixture());
+    await NoteStorage().save(notes ?? fixture());
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
@@ -123,6 +124,98 @@ void main() {
     await tester.pump();
     expect(find.text('Eggs'), findsNothing);
 
+    final groceries = await stored(tester, 'groceries');
+    expect(groceries.content, '- [x] Eggs\n- [ ] Bread\n');
+  });
+
+  testWidgets('subtasks sit under their task and tick on their own',
+      (tester) async {
+    await pumpTab(tester, notes: [
+      Note(
+        id: 'mia',
+        title: 'Today',
+        content: '- [ ] Pick up Mia\n'
+            '  - [ ] Bring her water bottle\n'
+            '  - [x] Ask about the fee\n'
+            '- [ ] Call the bank\n',
+        tags: ['todo'],
+        type: 'todo',
+        updatedAt: now,
+      ),
+    ]);
+    // Counted as tasks: the two top-level lines only.
+    expect(find.text('2 open · 1 list'), findsOneWidget);
+    expect(find.text('Bring her water bottle'), findsOneWidget);
+    // A done subtask stays under its task, struck through.
+    expect(find.text('Ask about the fee'), findsOneWidget);
+    final mia = tester.getTopLeft(find.text('Pick up Mia'));
+    final sub = tester.getTopLeft(find.text('Bring her water bottle'));
+    expect(sub.dx, greaterThan(mia.dx));
+    expect(sub.dy, greaterThan(mia.dy));
+
+    await tester.tap(find.bySemanticsLabel('Complete Bring her water bottle'));
+    await tester.pump();
+    final saved = await stored(tester, 'mia');
+    expect(saved.content, contains('  - [x] Bring her water bottle'));
+    // The parent stays open.
+    expect(saved.content, contains('- [ ] Pick up Mia'));
+  });
+
+  String label(DateTime d, {String time = ''}) {
+    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
+      'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${wd[d.weekday - 1]}, ${mo[d.month - 1]} ${d.day}$time';
+  }
+
+  List<Note> dated(String line) => [
+        Note(
+          id: 'errands',
+          title: 'Errands',
+          content: '- [ ] $line\n',
+          tags: ['todo'],
+          type: 'todo',
+          updatedAt: now,
+        ),
+      ];
+
+  testWidgets('a task date sits above the title, not inside it',
+      (tester) async {
+    final today = DateTime(now.year, now.month, now.day);
+    await pumpTab(
+      tester,
+      notes: dated('Call the dentist — ${label(today, time: ', 2 PM')}'),
+    );
+
+    expect(find.text('Call the dentist'), findsOneWidget);
+    expect(find.text('Today · 2:00 PM'), findsOneWidget);
+    expect(find.textContaining(' — '), findsNothing);
+  });
+
+  testWidgets('swiping a task left moves it to tomorrow, with Undo',
+      (tester) async {
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    await pumpTab(tester, notes: dated('Pay Meralco — ${label(today)}'));
+
+    await tester.drag(find.text('Pay Meralco'), const Offset(-300, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Moved to tomorrow'), findsOneWidget);
+    expect(find.text('Tomorrow'), findsOneWidget);
+    final errands = await stored(tester, 'errands');
+    expect(errands.content, '- [ ] Pay Meralco — ${label(tomorrow)}\n');
+  });
+
+  testWidgets('swiping a task right ticks it, with Undo', (tester) async {
+    await pumpTab(tester);
+
+    await tester.drag(find.text('Eggs'), const Offset(300, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Done: Eggs'), findsOneWidget);
     final groceries = await stored(tester, 'groceries');
     expect(groceries.content, '- [x] Eggs\n- [ ] Bread\n');
   });
