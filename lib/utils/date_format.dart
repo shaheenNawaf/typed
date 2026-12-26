@@ -47,11 +47,6 @@ const List<String> kWeekdayNames = [
 /// [DateTime.weekday] (1 = Monday) to its English name.
 String weekdayName(int weekday) => kWeekdayNames[weekday - 1];
 
-String _two(int n) => n.toString().padLeft(2, '0');
-
-/// ISO-style label used in money tables: 2026-09-06.
-String shortDate(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
-
 /// Human label used in forms: Sep 6, 2026.
 String mediumDate(DateTime d) => '${monthShort(d.month)} ${d.day}, ${d.year}';
 

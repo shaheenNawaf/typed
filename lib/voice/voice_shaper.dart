@@ -61,10 +61,6 @@ class VoiceDraft {
     if (prose.isEmpty) return '$list\n';
     return '$prose\n\n$list\n';
   }
-
-  /// Checklist content for a to-do list.
-  String get listBody =>
-      tasks.isEmpty ? '' : '${taskLines.map((t) => '- [ ] $t').join('\n')}\n';
 }
 
 /// What was said as plain sentences, in the order it was said: the same

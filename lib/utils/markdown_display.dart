@@ -76,17 +76,6 @@ bool hasChecklist(String content) => _kHasCheckbox.hasMatch(content);
   return (open: open, done: done, total: open + done);
 }
 
-/// Display text of the first open item with non-empty text, inline markdown
-/// stripped; null when nothing is open. Powers the home "next up" subtitle.
-String? firstOpenItem(String content) {
-  for (final item in parseChecklist(content)) {
-    if (!item.done && item.text.isNotEmpty) {
-      return stripInlineMarkdown(item.text);
-    }
-  }
-  return null;
-}
-
 /// True for onboarding-seeded reference content: the four workspace guides
 /// (ids end `_guide`, tag `guide`) and the welcome note (id ends `_welcome`,
 /// onboarding.dart). Seeds are demo material — excluded from task surfaces
