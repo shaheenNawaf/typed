@@ -16,6 +16,7 @@ import '../models/budget.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
+import '../utils/app_version.dart';
 import '../utils/backup.dart';
 import '../utils/cutoff.dart';
 import '../utils/date_format.dart';
@@ -27,6 +28,7 @@ import '../utils/note_storage.dart';
 import '../utils/notifications.dart';
 import '../utils/onboarding.dart';
 import '../utils/recurrence.dart';
+import '../utils/release_notes.dart';
 import '../utils/task_dates.dart';
 import '../utils/templates.dart';
 import '../widgets/brand_mark.dart';
@@ -50,6 +52,7 @@ import '../widgets/workspace_header.dart';
 import '../widgets/command_palette.dart';
 import '../widgets/voice_memo_sheet.dart';
 import '../widgets/voice_model_sheet.dart';
+import '../widgets/whats_new.dart';
 import '../voice/voice_model.dart';
 import '../voice/transcriber.dart';
 import '../voice/spend_parser.dart';
@@ -64,6 +67,10 @@ class HomeScreen extends StatefulWidget {
   /// it so time-of-day features don't flip depending on when they run.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
+
+  /// The build whose release notes Home offers. Tests pin it.
+  @visibleForTesting
+  static int Function() appBuild = () => kAppBuild;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -158,6 +165,15 @@ class _HomeScreenState extends State<HomeScreen>
   String _financeMode = 'simple';
   bool _onboardingOpen = false;
   static const _onboardingCompleteKey = 'onboarding_flow_complete_v1';
+
+  /// The introduction was opened from Settings, not by a first launch.
+  bool _introReplay = false;
+
+  /// Releases not looked at yet: Home's row, for a few days after an update.
+  static const _updatesSeenKey = 'updates_seen_build_v1'; // int
+  static const _updatesFirstKey = 'updates_row_first_v1'; // "build:epochDay"
+  static const _updatesDays = 7;
+  List<Release> _updates = const [];
   List<Budget> _budgets = [];
   Timer? _shellTimer;
   Timer? _savedResetTimer;
@@ -306,7 +322,12 @@ class _HomeScreenState extends State<HomeScreen>
         // widget payload from notes that don't have the home-screen ticks yet.
         await _drainWidgetToggles();
       } else {
-        final data = createOnboardingData();
+        final data = createOnboardingData(
+          at: HomeScreen.clock(),
+          voice: VoiceMemo.isSupported(),
+          // At this width the desktop layout has no + button.
+          capture: !mounted || MediaQuery.sizeOf(context).width < 1024,
+        );
         if (mounted) {
           setState(() {
             notes = data.notes;
@@ -343,6 +364,34 @@ class _HomeScreenState extends State<HomeScreen>
         } else if (today - first >= _dockHintDays) {
           _showDockHint = false;
           await prefs.setBool(_dockHintKey, true);
+        }
+      }
+      final build = HomeScreen.appBuild();
+      if (!hasData) {
+        // A new install has nothing to catch up on.
+        await _saveUpdatesSeen(prefs);
+      } else {
+        final unseen = unseenReleases(
+          lastSeen: prefs.getInt(_updatesSeenKey),
+          build: build,
+          phone: VoiceMemo.isSupported(),
+        );
+        if (unseen.isNotEmpty) {
+          final today = localEpochDay(HomeScreen.clock());
+          final first = (prefs.getString(_updatesFirstKey) ?? '').split(':');
+          var since = first.length == 2 && first[0] == '$build'
+              ? int.tryParse(first[1])
+              : null;
+          // Written while the clock was ahead: it would never run out.
+          if (since != null && since > today) since = null;
+          if (since != null && today - since >= _updatesDays) {
+            await _saveUpdatesSeen(prefs);
+          } else {
+            if (since == null) {
+              await prefs.setString(_updatesFirstKey, '$build:$today');
+            }
+            _updates = unseen;
+          }
         }
       }
       final doneRaw = (prefs.getString(_doneTodayKey) ?? '').split(':');
@@ -1837,24 +1886,26 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  void _showOnboarding() {
-    final existing = notes.where((n) => n.id.endsWith('_welcome'));
-    if (existing.isNotEmpty) {
-      _selectNote(existing.first.id);
-      _showSnackBar('Opened your welcome note');
-      return;
+  /// Settings > "How Typed works": the live guide note, or a new one. An
+  /// older welcome note is the user's and stays as it is.
+  void _openGuide() {
+    for (final n in notes) {
+      if (n.id.endsWith('_welcome') &&
+          n.title == kHowTypedWorksTitle &&
+          !n.isDeleted &&
+          !n.isArchived) {
+        _selectNote(n.id);
+        return;
+      }
     }
-    final data = createOnboardingData();
-    final welcome = data.notes.firstWhere((n) => n.id.endsWith('_welcome'));
-    setState(() {
-      // Only the welcome note: re-running this must not resurrect deleted
-      // guides or sample finance data.
-      notes = [welcome, ...notes];
-      _currentNoteId = welcome.id;
-      _showEditor = true;
-    });
-    _storage.save(notes);
-    _showSnackBar('Welcome note created');
+    final guide = createGuideNote(
+      DateTime.now(),
+      voice: VoiceMemo.isSupported(),
+    );
+    setState(() => notes = [guide, ...notes]);
+    _persistNow();
+    _selectNote(guide.id);
+    _showSnackBar('Added to Notes');
   }
 
   void _openSettings() {
@@ -1863,7 +1914,14 @@ class _HomeScreenState extends State<HomeScreen>
       onExport: _exportNotes,
       onImport: _importNotes,
       onExportFinance: _exportFinance,
-      onShowOnboarding: _showOnboarding,
+      onOpenGuide: _openGuide,
+      onWhatsNew:
+          releasesUpTo(
+            HomeScreen.appBuild(),
+            phone: VoiceMemo.isSupported(),
+          ).isEmpty
+          ? null
+          : _openWhatsNew,
       onReplayIntro: _showOnboardingFlow,
       onNotificationsChanged: () => _syncNotifications(checkBudgets: true),
       onRemoveSamples: _hasSampleData ? _removeSampleData : null,
@@ -1909,7 +1967,8 @@ class _HomeScreenState extends State<HomeScreen>
       notes.any(
         (n) =>
             n.id.endsWith('_finance') ||
-            n.id.endsWith(kStarterSuffix) ||
+            (n.id.endsWith(kStarterSuffix) &&
+                withoutExamples(n.content) != n.content) ||
             n.amounts.any((e) => e.isDemo),
       );
 
@@ -1917,27 +1976,51 @@ class _HomeScreenState extends State<HomeScreen>
   bool get _hasExamples => notes.any(
     (n) =>
         !n.isDeleted &&
-        (n.id.endsWith(kStarterSuffix) || n.amounts.any((e) => e.isDemo)),
+        ((n.id.endsWith(kStarterSuffix) &&
+                withoutExamples(n.content) != n.content) ||
+            n.amounts.any((e) => e.isDemo)),
   );
 
-  /// Example tasks all done: the list has taught what it came to teach.
+  /// Example tasks all done: they have taught what they came to teach. The
+  /// user's own lines on that list stay.
   bool _retireFinishedStarter() {
-    final before = notes.length;
-    notes = [
-      for (final n in notes)
-        if (!n.id.endsWith(kStarterSuffix) ||
-            parseChecklist(n.content).any((l) => !l.done))
-          n,
-    ];
-    return notes.length != before;
+    var changed = false;
+    final kept = <Note>[];
+    for (final n in notes) {
+      if (n.id.endsWith(kStarterSuffix) && examplesDone(n.content)) {
+        final rest = withoutExamples(n.content);
+        if (rest.trim().isEmpty && n.amounts.isEmpty) {
+          changed = true;
+          continue;
+        }
+        if (rest != n.content) {
+          n.content = rest; // the setter keeps the other lines' formatting
+          changed = true;
+        }
+      }
+      kept.add(n);
+    }
+    notes = kept;
+    return changed;
   }
 
-  void _removeSampleData({bool notify = true}) {
+  void _removeSampleData() {
     final previousNotes = List<Note>.of(notes);
     final previousAmounts = {
       for (final n in notes) n.id: List<MoneyEntry>.of(n.amounts),
     };
     final previousBudgets = _budgets;
+    // Example lists that keep lines of the user's, for Undo.
+    final cleared =
+        <
+          ({
+            Note note,
+            List<Map<String, dynamic>> doc,
+            String before,
+            String after,
+            String afterDoc,
+          })
+        >[];
     setState(() {
       for (final n in notes) {
         n.amounts.removeWhere((e) => e.isDemo);
@@ -1949,11 +2032,30 @@ class _HomeScreenState extends State<HomeScreen>
           .where((n) => !n.id.endsWith('_finance') || n.amounts.isNotEmpty)
           .toList();
       _budgets = _budgets.where((b) => !b.isDemo).toList();
-      notes = notes.where((n) => !n.id.endsWith(kStarterSuffix)).toList();
+      final kept = <Note>[];
+      for (final n in notes) {
+        if (n.id.endsWith(kStarterSuffix)) {
+          final rest = withoutExamples(n.content);
+          if (rest.trim().isEmpty && n.amounts.isEmpty) continue;
+          if (rest != n.content) {
+            final doc = n.doc;
+            final before = n.content;
+            n.content = rest;
+            cleared.add((
+              note: n,
+              doc: doc,
+              before: before,
+              after: rest,
+              afterDoc: jsonEncode(n.doc),
+            ));
+          }
+        }
+        kept.add(n);
+      }
+      notes = kept;
     });
     _persistNow();
     _storage.saveBudgets(_budgets);
-    if (!notify) return;
     _showSnackBar(
       'Examples cleared',
       onUndo: () {
@@ -1973,6 +2075,22 @@ class _HomeScreenState extends State<HomeScreen>
             ..._budgets,
             ...previousBudgets.where((b) => !_budgets.any((x) => x.id == b.id)),
           ];
+          for (final e in cleared) {
+            // The doc too: bolding a line leaves the plain view as it was.
+            if (e.note.content == e.after &&
+                jsonEncode(e.note.doc) == e.afterDoc) {
+              e.note.doc = e.doc;
+              e.note.content = e.before;
+            } else {
+              // Edited since: put back only the lines that were taken out.
+              final left = e.after.split('\n');
+              final removed = [
+                for (final l in e.before.split('\n'))
+                  if (!left.remove(l)) l,
+              ];
+              e.note.content = '${removed.join('\n')}\n${e.note.content}';
+            }
+          }
         });
         _persistNow();
         _storage.saveBudgets(_budgets);
@@ -1981,24 +2099,31 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _showOnboardingFlow() {
-    setState(() => _onboardingOpen = true);
+    setState(() {
+      _introReplay = true;
+      _onboardingOpen = true;
+    });
   }
 
-  void _completeOnboarding({
-    required bool includeSamples,
-    required String financeMode,
-    PaydaySettings? payday,
-    int? budget,
-  }) {
-    final cutoffBudget = budget == null ? null : CutoffBudget(budget, 'PHP');
+  /// Keeps only what the introduction changed: a replay that is skipped
+  /// leaves every setting as it was.
+  void _completeOnboarding({PaydaySettings? payday, int? budget}) {
+    final first = !_introReplay;
+    // 0: the budget was cleared on its page.
+    final cutoffBudget = budget == null || budget == 0
+        ? null
+        : CutoffBudget(budget, _budgetCurrency(HomeScreen.clock()));
     setState(() {
       _onboardingOpen = false;
-      _financeMode = financeMode;
+      _introReplay = false;
       if (payday != null) _payday = payday;
-      if (cutoffBudget != null) _cutoffBudget = cutoffBudget;
+      if (budget != null) _cutoffBudget = cutoffBudget;
+      if (first) _updates = const [];
     });
     unawaited(
       SharedPreferences.getInstance().then((prefs) async {
+        await prefs.setBool(_onboardingCompleteKey, true);
+        if (first) await _saveUpdatesSeen(prefs);
         if (payday != null) {
           await prefs.setString(
             PaydaySettings.prefsKey,
@@ -2010,17 +2135,53 @@ class _HomeScreenState extends State<HomeScreen>
             CutoffBudget.prefsKey,
             jsonEncode(cutoffBudget.toJson()),
           );
+        } else if (budget != null) {
+          await prefs.remove(CutoffBudget.prefsKey);
         }
+        // The Today widget counts down with these.
+        if ((payday != null || budget != null) && mounted) _persistNow();
       }).catchError((_) {}),
     );
-    unawaited(_saveShellState());
-    if (!includeSamples) _removeSampleData(notify: false);
+    unawaited(_drainStashedActions());
+  }
+
+  Future<void> _saveUpdatesSeen(SharedPreferences prefs) async {
+    final build = HomeScreen.appBuild();
+    // Never lowered, so going back a build doesn't repeat old notes.
+    if ((prefs.getInt(_updatesSeenKey) ?? -1) < build) {
+      await prefs.setInt(_updatesSeenKey, build);
+    }
+    await prefs.remove(_updatesFirstKey);
+  }
+
+  void _markUpdatesSeen() {
+    if (_updates.isNotEmpty) setState(() => _updates = const []);
     unawaited(
-      SharedPreferences.getInstance().then(
-        (prefs) => prefs.setBool(_onboardingCompleteKey, true),
+      SharedPreferences.getInstance()
+          .then(_saveUpdatesSeen)
+          .catchError((_) {}),
+    );
+  }
+
+  void _openWhatsNew() {
+    final all = releasesUpTo(
+      HomeScreen.appBuild(),
+      phone: VoiceMemo.isSupported(),
+    );
+    if (all.isEmpty) return;
+    // Unseen releases are always the newest ones, so the rest are earlier.
+    final shown = _updates.isEmpty ? [all.first] : _updates;
+    _markUpdatesSeen();
+    final voice = VoiceMemo.isSupported() && VoiceModel.isSupported();
+    unawaited(
+      showWhatsNewSheet(
+        context,
+        releases: shown,
+        earlier: all.sublist(shown.length),
+        hasVoiceUpdate: voice ? VoiceModel.hasUpdate : null,
+        onVoiceModel: voice ? () => VoiceModelSheet.show(context) : null,
       ),
     );
-    unawaited(_drainStashedActions());
   }
 
   void _selectNote(String id) {
@@ -2110,6 +2271,7 @@ class _HomeScreenState extends State<HomeScreen>
           VoiceListTarget(n.id, n.title.trim().isEmpty ? 'Untitled list' : n.title),
       ],
       currencySymbol: currencySymbol(_voiceCurrency(finance)),
+      onTypeInstead: _openQuickAdd,
     );
     if (result == null || !mounted) return;
     // The rows this lands as glow once (docs/VISUAL-IDENTITY.md).
@@ -2745,7 +2907,13 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
     if (_onboardingOpen) {
-      return OnboardingScreen(onFinish: _completeOnboarding);
+      return OnboardingScreen(
+        onFinish: _completeOnboarding,
+        initialPayday: _payday,
+        initialBudget: _cutoffBudget,
+        currency: _budgetCurrency(HomeScreen.clock()),
+        now: HomeScreen.clock(),
+      );
     }
     return CallbackShortcuts(
       bindings: {
@@ -3620,7 +3788,8 @@ class _HomeScreenState extends State<HomeScreen>
 
     final strip = buildWeekStrip(notes, _doneLog, now);
     // The locked order (docs/VISUAL-IDENTITY.md, section 7): the day, the
-    // week, the money line, the day's timeline, recent pages.
+    // week, an update row for a few days after an update, the money line,
+    // the day's timeline, recent pages.
     final blocks = <Widget>[
       HomeDayTitle(
         now: now,
@@ -3643,6 +3812,12 @@ class _HomeScreenState extends State<HomeScreen>
           now: now,
         ),
       ),
+      if (_updates.isNotEmpty)
+        HomeUpdateRow(
+          version: _updates.first.version,
+          onOpen: _openWhatsNew,
+          onDismiss: _markUpdatesSeen,
+        ),
       if (moment == null) ?_buildHomeMoney(now),
       ?moment,
       ..._buildDayBlocks(plan, now),
@@ -3693,7 +3868,8 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < blocks.length; i++) ...[
-                if (i > 0) SizedBox(height: i <= 2 ? 16 : 28),
+                if (i > 0)
+                  SizedBox(height: i <= (_updates.isEmpty ? 2 : 3) ? 16 : 28),
                 blocks[i],
               ],
             ],
@@ -4047,11 +4223,15 @@ class _HomeScreenState extends State<HomeScreen>
     _persistNow(); // the Today widget counts down to the new payday
   }
 
+  /// The budget's currency, or the one a new budget would be in.
+  String _budgetCurrency(DateTime now) =>
+      _cutoffBudget?.currency ??
+      cutoffMoney(notes, cutoffFor(_payday, now), null, now).currency;
+
   Future<void> _editCutoffBudget() async {
     final now = HomeScreen.clock();
     final cutoff = cutoffFor(_payday, now);
-    final currency =
-        _cutoffBudget?.currency ?? cutoffMoney(notes, cutoff, null, now).currency;
+    final currency = _budgetCurrency(now);
     final last = cutoffMoney(
       notes,
       previousCutoff(_payday, cutoff),

@@ -83,6 +83,25 @@ void main() {
     expect(result!.budget!.amount, 1600000);
   });
 
+  testWidgets('budget sheet: the error clears on typing', (tester) async {
+    await host(tester, (context) async {
+      await showCutoffBudgetSheet(
+        context,
+        current: null,
+        currency: 'PHP',
+        cutoffDays: 16,
+      );
+    });
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Enter an amount, like 10000.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.pump();
+    expect(find.text('Enter an amount, like 10000.'), findsNothing);
+  });
+
   testWidgets('budget sheet: an existing budget can be removed', (
     tester,
   ) async {
@@ -103,5 +122,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isNotNull);
     expect(result!.budget, isNull);
+  });
+
+  testWidgets('a pair that is not a preset stays offered', (tester) async {
+    PaydaySettings? result;
+    await host(tester, (context) async {
+      result = await showPaydaySheet(
+        context,
+        const PaydaySettings([5, 20]),
+        now: DateTime(2026, 11, 7),
+      );
+    });
+    await tester.tap(find.text('10th & 25th'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5th & 20th'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(result!.days, [5, 20]);
+  });
+
+  testWidgets('payday choices are at least 44 tall', (tester) async {
+    await host(tester, (context) async {
+      await showPaydaySheet(
+        context,
+        PaydaySettings.standard,
+        now: DateTime(2026, 11, 7),
+      );
+    });
+    final choice = find
+        .ancestor(of: find.text('15th & 30th'), matching: find.byType(InkWell))
+        .first;
+    expect(tester.getSize(choice).height, greaterThanOrEqualTo(44));
   });
 }

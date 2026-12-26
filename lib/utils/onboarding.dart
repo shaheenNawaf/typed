@@ -3,6 +3,7 @@ import '../models/money_entry.dart';
 import '../models/note.dart';
 import '../voice/when_parser.dart';
 import 'id.dart';
+import 'markdown_display.dart';
 import 'task_dates.dart';
 
 class OnboardingData {
@@ -16,10 +17,9 @@ class OnboardingData {
 const String kHowTypedWorksTitle = 'How Typed works';
 
 /// The short guide, written as the rich note it is: a heading per idea.
-const String kHowTypedWorksContent =
-    '## Say it\n'
-    'Hold + and talk: "call Mama at 3, spent 180 on lunch". Tasks land on '
-    'Home at their time, spending lands in Finance.\n\n'
+/// [voice] is whether this device can listen.
+String howTypedWorksContent({required bool voice}) =>
+    '${voice ? _sayIt : _typeIt}\n\n'
     '## Home is today\n'
     'Up next is the next thing with a time. Swipe a task right to finish '
     'it, left to move it to tomorrow. Tap \u22ef to fold the week.\n\n'
@@ -27,21 +27,98 @@ const String kHowTypedWorksContent =
     'In a list, open \u22ef and Edit as text, then indent a task two spaces '
     'under another: it becomes a step of that task.\n\n'
     '## Money until payday\n'
-    'Home shows what is left until your next payday. Tap the money line to '
-    'change payday or the budget.\n\n'
+    'With a budget, Home shows what is left until your next payday. Payday '
+    'and the budget are in Settings: on a phone, swipe up on the dock to '
+    'find it.\n\n'
     '## Write anything\n'
     'Tap + for a note or a list. Just type, or start a line with - for a '
     'bullet, [] for a task, # for a heading. Aa has bold, highlight and '
-    'more, and Image attaches a photo.\n\n'
-    'The examples on Home go away once done, or clear them from Home.\n';
+    'more, and Image attaches a photo.\n';
+
+const String _sayIt =
+    '## Say it\n'
+    'Hold + and talk, or tap +, then Task, and type: "call Mama at 3, spent '
+    '180 on lunch". Tasks land on Home at their time, spending lands in '
+    'Finance.';
+
+const String _typeIt =
+    '## Type it\n'
+    'On a phone, tap +, then Task, and type: "call Mama at 3, spent 180 on '
+    'lunch". Tasks land on Home at their time, spending lands in Finance.';
 
 /// Id suffix of the example task list a new workspace starts with.
 const String kStarterSuffix = '_starter';
 
+const _sayExample = 'Hold + and say what’s on your mind';
+const _typeExample = 'Tap + and type what’s on your mind';
+const _finishExample = 'Swipe me right to finish';
+const _moveExample = 'Swipe me left to move me to tomorrow';
+const _planExample = 'Plan the weekend';
+const _stepsExample = 'Tap “2 subtasks” to see the steps';
+const _tickExample = 'Tick a step on its own';
+
+/// Every line the example list has ever started with, dates left out.
+const Set<String> kExampleTasks = {
+  _sayExample,
+  _typeExample,
+  _finishExample,
+  _moveExample,
+  _planExample,
+  _stepsExample,
+  _tickExample,
+};
+
+/// The example lines in [content]: the first line matching each example.
+/// Ticked and moved ones still count; an edited one is the user's own.
+Set<int> _exampleLines(String content) {
+  final items = parseChecklist(content);
+  final found = <int>{};
+  for (final text in kExampleTasks) {
+    for (final i in items) {
+      if (!found.contains(i.lineIndex) && stripTaskDate(i.text) == text) {
+        found.add(i.lineIndex);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/// True when no example is still open.
+bool examplesDone(String content) {
+  final examples = _exampleLines(content);
+  return !parseChecklist(content)
+      .any((i) => !i.done && examples.contains(i.lineIndex));
+}
+
+/// [content] without the example lines. An example the user put a step of
+/// their own under stays, so that step keeps its task.
+String withoutExamples(String content) {
+  final drop = _exampleLines(content);
+  // Nested as the app nests them. Bottom up, so a kept step keeps its parent.
+  final subsOf = checklistSubtasks(content, parseChecklist(content));
+  for (final i in drop.toList()..sort((a, b) => b - a)) {
+    if (subsOf[i]?.any((s) => !drop.contains(s.lineIndex)) ?? false) {
+      drop.remove(i);
+    }
+  }
+  if (drop.isEmpty) return content;
+  final lines = content.split('\n');
+  return [
+    for (var i = 0; i < lines.length; i++)
+      if (!drop.contains(i)) lines[i],
+  ].join('\n');
+}
+
 /// The example tasks on a first day, each teaching one gesture, dated
 /// around [now] so they show on Home: one Up next in about two hours, one
-/// any time, one for the evening, one with subtasks.
-Note createStarterTasks(DateTime now) {
+/// any time, one for the evening, one with subtasks. [voice] is whether
+/// this device can listen; [capture] whether this screen has the + button.
+Note createStarterTasks(
+  DateTime now, {
+  required bool voice,
+  bool capture = true,
+}) {
   final today = DateTime(now.year, now.month, now.day);
   var day = today;
   var hour = now.hour + 2;
@@ -54,18 +131,16 @@ Note createStarterTasks(DateTime now) {
   String line(String text, SpokenWhen when) =>
       '- [ ] ${withTaskDate(text, when)}';
   final content = [
-    line(
-      'Hold + and say what’s on your mind',
-      SpokenWhen(day, hour: hour, minute: 0, minutes: 30),
-    ),
-    line('Swipe me right to finish', SpokenWhen(day)),
-    line(
-      'Swipe me left to move me to tomorrow',
-      SpokenWhen(day, partOfDay: 'evening'),
-    ),
-    line('Plan the weekend', SpokenWhen(day)),
-    '  - [ ] Tap “2 subtasks” to see the steps',
-    '  - [ ] Tick a step on its own',
+    if (capture)
+      line(
+        voice ? _sayExample : _typeExample,
+        SpokenWhen(day, hour: hour, minute: 0, minutes: 30),
+      ),
+    line(_finishExample, SpokenWhen(day)),
+    line(_moveExample, SpokenWhen(day, partOfDay: 'evening')),
+    line(_planExample, SpokenWhen(day)),
+    '  - [ ] $_stepsExample',
+    '  - [ ] $_tickExample',
   ].join('\n');
   return Note(
     id: '${generateId('n')}$kStarterSuffix',
@@ -78,19 +153,25 @@ Note createStarterTasks(DateTime now) {
   );
 }
 
-OnboardingData createOnboardingData([DateTime? at]) {
+/// The "How Typed works" note, for a new workspace or from Settings.
+Note createGuideNote(DateTime now, {required bool voice}) => Note(
+  id: '${generateId('n')}_welcome',
+  title: kHowTypedWorksTitle,
+  content: howTypedWorksContent(voice: voice),
+  tags: [],
+  type: 'text',
+  createdAt: now,
+  updatedAt: now,
+);
+
+/// [capture] is whether this screen has the + button.
+OnboardingData createOnboardingData({
+  DateTime? at,
+  required bool voice,
+  bool capture = true,
+}) {
   final now = at ?? DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-
-  final how = Note(
-    id: '${generateId('n')}_welcome',
-    title: kHowTypedWorksTitle,
-    content: kHowTypedWorksContent,
-    tags: [],
-    type: 'text',
-    createdAt: now,
-    updatedAt: now,
-  );
 
   final sampleFinance = Note(
     id: '${generateId('n')}_finance',
@@ -117,7 +198,11 @@ OnboardingData createOnboardingData([DateTime? at]) {
   );
 
   return OnboardingData(
-    notes: [createStarterTasks(now), how, sampleFinance],
+    notes: [
+      createStarterTasks(now, voice: voice, capture: capture),
+      createGuideNote(now, voice: voice),
+      sampleFinance,
+    ],
     budgets: [
       Budget(
         id: generateId('b'),

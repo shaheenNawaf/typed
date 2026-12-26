@@ -143,6 +143,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
       'onboarding_flow_complete_v1': true,
+      'updates_seen_build_v1': 9999,
       'dock_swipe_hint_seen_v1': true,
       'dock_swipe_hint_first_v1': 0,
       'payday_card_seen_v1': 0,

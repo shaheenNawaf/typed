@@ -11,11 +11,15 @@ class QuietChoice extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final Map<String, String> options;
 
+  /// The smallest height of one choice; 0 keeps the compact row.
+  final double minHeight;
+
   const QuietChoice({
     super.key,
     required this.value,
     required this.onChanged,
     required this.options,
+    this.minHeight = 0,
   });
 
   @override
@@ -31,10 +35,11 @@ class QuietChoice extends StatelessWidget {
             selected: e.key == value,
             child: InkWell(
               onTap: () => onChanged(e.key),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(minHeight > 0 ? 22 : 18),
               child: AnimatedContainer(
                 duration: AppMotion.duration(context, AppMotion.base),
                 curve: AppMotion.decelerate,
+                constraints: BoxConstraints(minHeight: minHeight),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 9,
@@ -43,16 +48,20 @@ class QuietChoice extends StatelessWidget {
                   color: e.key == value
                       ? c.fg.withValues(alpha: 0.07)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(minHeight > 0 ? 22 : 18),
                 ),
-                child: Text(
-                  e.value,
-                  style: TextStyle(
-                    fontSize: AppType.t13_5,
-                    fontWeight: e.key == value
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: e.key == value ? c.fg : c.muted,
+                child: Align(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    e.value,
+                    style: TextStyle(
+                      fontSize: AppType.t13_5,
+                      fontWeight: e.key == value
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: e.key == value ? c.fg : c.muted,
+                    ),
                   ),
                 ),
               ),

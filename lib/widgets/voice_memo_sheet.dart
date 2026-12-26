@@ -23,6 +23,7 @@ import 'mobile_nav.dart';
 import 'quiet_choice.dart';
 import 'task_row.dart';
 
+part 'capture_example.dart';
 part 'type_sheet.dart';
 
 /// An existing to-do list a voice memo's tasks can be added to.
@@ -126,11 +127,15 @@ class VoiceMemoSheet extends StatefulWidget {
   /// Shown before expense amounts ("₱").
   final String currencySymbol;
 
+  /// Offered when the phone can't listen; null while dictating into a note.
+  final VoidCallback? onTypeInstead;
+
   const VoiceMemoSheet({
     super.key,
     this.lists = const [],
     this.appendTo,
     this.currencySymbol = '',
+    this.onTypeInstead,
   });
 
   static const draftKey = 'voice_draft_v1';
@@ -140,6 +145,7 @@ class VoiceMemoSheet extends StatefulWidget {
     List<VoiceListTarget> lists = const [],
     VoiceAppendTarget? appendTo,
     String currencySymbol = '',
+    VoidCallback? onTypeInstead,
   }) {
     final c = context.colors;
     // Opened from the dock's + (tap menu or hold): grow out of that corner
@@ -161,6 +167,7 @@ class VoiceMemoSheet extends StatefulWidget {
           lists: lists,
           appendTo: appendTo,
           currencySymbol: currencySymbol,
+          onTypeInstead: onTypeInstead,
         );
         final route = ModalRoute.of(context)?.animation;
         if (!fromCreate ||
@@ -1093,18 +1100,45 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             ),
           ),
           const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(foregroundColor: c.muted),
-                child: const Text('Close'),
-              ),
-              const SizedBox(width: 8),
-              _InkButton(label: 'Try again', onPressed: _listen),
-            ],
-          ),
+          if (widget.onTypeInstead == null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(foregroundColor: c.muted),
+                  child: const Text('Close'),
+                ),
+                const SizedBox(width: 8),
+                _InkButton(label: 'Try again', onPressed: _listen),
+              ],
+            )
+          else
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(foregroundColor: c.muted),
+                  child: const Text('Close'),
+                ),
+                TextButton(
+                  onPressed: _listen,
+                  style: TextButton.styleFrom(foregroundColor: c.fg),
+                  child: const Text('Try again'),
+                ),
+                _InkButton(
+                  label: 'Type instead',
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onTypeInstead!();
+                  },
+                ),
+              ],
+            ),
         ],
       ),
     );

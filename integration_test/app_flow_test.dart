@@ -68,6 +68,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'onboarded_v1': true,
       'onboarding_flow_complete_v1': true,
+      'updates_seen_build_v1': 9999,
       'dock_swipe_hint_first_v1': today.millisecondsSinceEpoch ~/ 86400000,
       'shell_state_v1': '{"filter":"$tab","tab":"$tab"}',
     });

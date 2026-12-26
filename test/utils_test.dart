@@ -87,7 +87,7 @@ void main() {
 
   test('a first day starts with examples that show on Home', () {
     final at = DateTime(2026, 12, 10, 9, 20);
-    final data = createOnboardingData(at);
+    final data = createOnboardingData(at: at, voice: true);
     final titles = data.notes.map((note) => note.title).toList();
     // One short guide, not five pages to read.
     expect(titles, containsAll(['Try these', kHowTypedWorksTitle]));
@@ -107,9 +107,32 @@ void main() {
     expect(spent.items.single.label, 'Lunch');
   });
 
+  test('without voice the first example says to type', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    final data = createOnboardingData(at: at, voice: false);
+    expect(
+      buildTodayPlan(data.notes, at).focus?.text,
+      'Tap + and type what’s on your mind',
+    );
+    final guide = data.notes.firstWhere((n) => n.title == kHowTypedWorksTitle);
+    expect(guide.content, contains('Type it'));
+    expect(guide.content, isNot(contains('Hold +')));
+  });
+
+  test('without a + button there is no line that asks for one', () {
+    final at = DateTime(2026, 12, 10, 9, 20);
+    for (final voice in [true, false]) {
+      final full = createStarterTasks(at, voice: voice).content.split('\n');
+      final wide = createStarterTasks(at, voice: voice, capture: false);
+      expect(wide.content.split('\n'), full.sublist(1));
+      final data = createOnboardingData(at: at, voice: voice, capture: false);
+      expect(data.notes.first.content.split('\n'), full.sublist(1));
+    }
+  });
+
   test('examples made late at night wait for tomorrow morning', () {
     final at = DateTime(2026, 12, 10, 23, 10);
-    final starter = createStarterTasks(at);
+    final starter = createStarterTasks(at, voice: true);
     final plan = buildTodayPlan([starter], at);
     expect(plan.dueToday, isEmpty);
     expect(plan.tomorrow.map((i) => i.text), contains('Plan the weekend'));
