@@ -7,6 +7,7 @@ indigo (or dark) ground, with real values from that screen popped out.
   python -E build.py            # writes f1.html .. f7.html
   node shoot.js <html> <png>    # renders one at 1080x1920
 """
+import math
 from pathlib import Path
 from PIL import Image
 
@@ -112,6 +113,7 @@ html,body{width:1080px;height:1920px;overflow:hidden}
 /* Paper grid ground (2026-12-13): charcoal ink, the brand red period, softer shadows. */
 .hl{left:60px;right:60px;text-align:center;color:#1A242E}.hl h1 .p,.wm span{color:#CC4D3C}.wm{color:#1A242E}.mark{color:#1A242E0a}
 .cs{stroke:#1A242E}.wv i{background:#1A242E}
+.lift{position:absolute;background-repeat:no-repeat;z-index:5}
 .pop,.pill,.lift{box-shadow:0 26px 50px #1A242E33,0 0 0 2px #1A242E10}
 .night .hl,.night .wm{color:#fff}.night .hl h1 .p,.night .wm span{color:#FF7A66}.night .mark{color:#ffffff0a}.night .cs{stroke:#fff}
 .night .pop,.night .pill,.night .lift{box-shadow:0 30px 60px #0008,0 0 0 2px #ffffff14}
@@ -157,6 +159,40 @@ def phone(screen, left, top, rot, airplane=False, scale=1, time='1:20'):
             f'<div class="sb" style="background:{top_px};color:{fg}"><span>{time}</span>'
             f'<span class="r">{plane}<span class="i">battery_full</span></span></div>'
             f'<img src="screens/{screen}.png"></div></div>')
+
+
+F = 722 / 1236  # css px per screen-image px, inside an unscaled phone
+
+
+def lift(screen, box, ph, m=1.12, dx=0, dy=0, rot=0, radius=40, z=5):
+    """A real piece of the screen, raised over its own spot in the phone.
+
+    box is (x0, y0, x1, y1) in screen-image px; ph is the phone's
+    (left, top, rot, scale); m is how much bigger than in the phone.
+    """
+    x0, y0, x1, y1 = box
+    left, top, prot, s = ph
+    lx, ly = 14 + (x0 + x1) / 2 * F, 84 + (y0 + y1) / 2 * F
+    a = math.radians(prot)
+    cx = left + s * (lx * math.cos(a) - ly * math.sin(a)) + dx
+    cy = top + s * (lx * math.sin(a) + ly * math.cos(a)) + dy
+    k = F * s * m
+    w, h = (x1 - x0) * k, (y1 - y0) * k
+    return (f'<div class="lift" style="left:{cx - w / 2:.1f}px;top:{cy - h / 2:.1f}px;'
+            f'width:{w:.1f}px;height:{h:.1f}px;border-radius:{radius * k:.1f}px;z-index:{z};'
+            f'transform:rotate({prot + rot}deg);'
+            f'background-image:url(screens/{screen}.png);background-size:{1236 * k:.1f}px auto;'
+            f'background-position:{-x0 * k:.1f}px {-y0 * k:.1f}px"></div>')
+
+
+def emptied(screen, box, ph, at=None):
+    """Paint a lifted piece's own spot in the phone with its background, so
+    it doesn't show twice. The colour is read at the pixel
+    `at`, or from the box's bottom edge."""
+    x0, y0, x1, y1 = box
+    c = '#%02x%02x%02x' % Image.open(HERE / 'screens' / f'{screen}.png').convert('RGB').getpixel(at or ((x0 + x1) // 2, y1 - 6))
+    return lift(screen, box, ph, m=1, z=1).replace(
+        'background-image:', f'box-shadow:none;background-color:{c};background-image:none;--src:')
 
 
 def wave(heights, style=''):
@@ -215,10 +251,13 @@ frame('f4', 'indigo',
       + card('', 'left:60px;top:1250px;transform:rotate(-4deg)', 'directions_car', '#5B5BD6',
              'Pick up Mia from ballet', 'in 2 h 30 min · 5:30 PM', None, TL))
 
-# 5. One line: "grab 180" is an expense, logged.
+# 5. One line: "grab 180" is an expense, logged. Home after saving, with the
+#    typed words lifted from the typing sheet.
 frame('f5', 'indigo',
       f'<span class="lt">Type “grab 180”.</span><br>Logged{R}',
-      phone('f5_capture', 250, 560, -7, time='6:09')
+      phone('f5_logged', 250, 560, -7, time='6:09')
+      + emptied('f5_logged', (4, 2150, 1232, 2500), (250, 560, -7, 1), at=(10, 1700))
+      + lift('f5_capture', (24, 1754, 1212, 2030), (250, 560, -7, 1), m=1.16, dx=-167, dy=-945, rot=3, radius=56)
       + card('', 'left:330px;top:1080px;transform:rotate(-4deg);z-index:2', 'directions_car', '#3CA06B',
              'Grab', 'Transport · Today', 180, TL)
       + '<div class="snack" style="left:300px;top:1330px;transform:rotate(-3deg)">'

@@ -33,8 +33,11 @@ if (HOOK === 'h4' && BODY !== 'money') throw new Error('h4 only works with money
 
 const BED = 'checked-off';
 const B = 'build/launch_video';
-const MONEY = `${B}/take-money`;
-const TAKE = BODY === 'day' ? `${B}/take4` : MONEY;
+// overrides (refresh runbook): TAKE_MONEY, TAKE_DAY, SCREENS, OUT_ROOT
+const MONEY = process.env.TAKE_MONEY || `${B}/take-money`;
+const TAKE = BODY === 'day' ? (process.env.TAKE_DAY || `${B}/take4`) : MONEY;
+const SCREENS = process.env.SCREENS || 'docs/store-screenshots/screens';
+const OUT_ROOT = process.env.OUT_ROOT || 'docs/launch-video/renders/v2';
 const FPS = 30;
 const W = 1080, H = 1920;
 const GAP = 12; // px between a ring's inner edge and the element it encloses (the check wants 8 to 20)
@@ -259,7 +262,7 @@ function stillBody() {
   const BEATS = def.beats.map((b, i) => {
     // The ring's box: the element's tight box padded for the 12 px gap at its check frame (ring start + 0.5 s).
     const tChk = 0.35 + 0.5, S = b.S * (1 + 0.04 * (tChk / DUR));
-    return { ...b, i, start: bs0 + i * DUR, src: `docs/store-screenshots/screens/${b.screen}.png`, ring: ringFrac(b.tight, S, 0.5 / RDUR) };
+    return { ...b, i, start: bs0 + i * DUR, src: `${SCREENS}/${b.screen}.png`, ring: ringFrac(b.tight, S, 0.5 / RDUR) };
   });
   const CAPS = BEATS.map((b) => [b.cap, b.start + 0.1, b.start + DUR]);
   return {
@@ -363,7 +366,7 @@ const HOOKS = {
   },
   h5: {
     caps: [{ text: 'Taglish? Gets niya.', t0: 0.1 }],
-    html: `${phoneHtml('hphone', 'hp', `docs/store-screenshots/screens/${H5.screen}.png`)}${scrimHtml('hscrim')}`,
+    html: `${phoneHtml('hphone', 'hp', `${SCREENS}/${H5.screen}.png`)}${scrimHtml('hscrim')}`,
     sfx: (s) => [...s('swish', 0.0, -18), ...s('pop-1', 1.0, -16)],
   },
   h6: {
@@ -859,7 +862,7 @@ fs.writeFileSync(`${out}/timeline.json`, JSON.stringify(timeline, null, 1));
 const mix = spawnSync('python', ['-E', 'tool/launch_video/mix.py', `${out}/timeline.json`, `${out}/mix.wav`], { stdio: 'inherit' });
 if (mix.status !== 0) process.exit(1);
 
-const dest = `docs/launch-video/renders/v2/reels/typed-reel-${NAME}-novoice.mp4`;
+const dest = `${OUT_ROOT}/reels/typed-reel-${NAME}-novoice.mp4`;
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 const enc = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', `${out}/frames/%05d.jpg`, '-i', `${out}/mix.wav`,
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', String(FPS),

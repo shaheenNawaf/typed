@@ -24,8 +24,10 @@ const X = process.argv[2];
 if (!['A', 'B', 'C', 'D', 'E', 'F', 'I'].includes(X)) throw new Error('format must be A, B, C, D, E, F or I');
 
 const B = 'build/launch_video';
-const MONEY = `${B}/take-money`, TAKE4 = `${B}/take4`;
-const SCREENS = 'docs/store-screenshots/screens';
+// overrides (refresh runbook): TAKE_MONEY, TAKE_DAY, SCREENS, OUT_ROOT
+const MONEY = process.env.TAKE_MONEY || `${B}/take-money`, TAKE4 = process.env.TAKE_DAY || `${B}/take4`;
+const SCREENS = process.env.SCREENS || 'docs/store-screenshots/screens';
+const OUT_ROOT = process.env.OUT_ROOT || 'docs/launch-video/renders/v2';
 const FPS = 30, W = 1080;
 const GAP = 12;
 const abs = (p) => pathToFileURL(path.resolve(p)).href;
@@ -116,7 +118,7 @@ const ntw = (i, text, t, t0, t1, o) => { if (t < t0 || t >= t1 + 0.15) return nu
 
 // ---- P2: headlines and measured boxes (measured once in the page; frame() reads .hb lazily)
 const HDS = [], NTS = [];
-const HD = (l1, l2, o = {}) => { const d = { l1, l2, top: o.top ?? 170, sm: !!o.sm, left: o.left ?? 60, right: o.right ?? 60 }; HDS.push(d); return d; };
+const HD = (l1, l2, o = {}) => { const d = { l1, l2, top: o.top ?? 170, sm: !!o.sm, left: o.left ?? 60, right: o.right ?? 60, f1: o.f1, f2: o.f2, lh: o.lh, nw: o.nw }; HDS.push(d); return d; };
 const NTM = (text, w = 960, y = 150) => { const d = { text, w, y }; NTS.push(d); return d; };
 function hdStates(t, seq) {
   const out = [];
@@ -124,7 +126,7 @@ function hdStates(t, seq) {
     const t1 = q.t1 ?? Infinity;
     if (t < q.t0 || t >= t1 + 0.15) continue;
     const first = q.t0 <= 0, d = q.def;
-    out.push({ l1: d.l1, l2: d.l2, top: d.top, sm: d.sm, left: d.left, right: d.right,
+    out.push({ l1: d.l1, l2: d.l2, top: d.top, sm: d.sm, left: d.left, right: d.right, f1: d.f1, f2: d.f2, lh: d.lh, nw: d.nw,
       a1: first ? 1 : outC((t - q.t0) / 0.28), a2: first ? 1 : outC((t - q.t0 - 0.08) / 0.28), o: t >= t1 ? clamp((t - t1) / 0.15) : 0 });
   }
   return out;
@@ -212,6 +214,20 @@ body.dark .hd{color:#fff}body.dark .hd .p{color:#FF7A66}
 #air{position:absolute;z-index:45;display:none;align-items:center;gap:14px;padding:20px 34px 20px 26px;border-radius:999px;background:#fff;box-shadow:${PAPER};font:600 40px/1 Outfit,sans-serif;color:#1A242E;white-space:nowrap}
 #air .i{font-size:46px;color:#5B5BD6}
 /* end card */
+/* R6 (C): the two cards drawn as html by the frame, and the sheet inside card 1 */
+#cx{position:absolute;left:0;top:0;width:${W}px;height:${H}px;z-index:30;pointer-events:none}
+#cx .abs{position:absolute}
+#cx .row{position:absolute;display:flex;align-items:center;white-space:nowrap;color:#1A242E;font:600 44px/1 Outfit,sans-serif}
+#cx .tm{position:absolute;text-align:center;font:700 56px/72px "JetBrains Mono",monospace;border-radius:20px}
+#cx .x4{position:absolute;text-align:center;font:700 36px/52px Outfit,sans-serif;background:#E8E6E1;color:#1A242E;border-radius:999px}
+#cx .sh{position:absolute;border:1.5px solid #DDD9D2;border-radius:14px;overflow:hidden;background:#fff;font:400 34px/1 Roboto,sans-serif;color:#1A242E}
+#cx .sh .r{display:grid;grid-template-columns:45% 20% 35%;height:56px;border-bottom:1.5px solid #DDD9D2}
+#cx .sh .r:last-child{border-bottom:0}
+#cx .sh .r.h{background:#F0EEE9;font-weight:700}
+#cx .sh .c{padding:0 16px;display:flex;align-items:center;border-right:1.5px solid #DDD9D2;white-space:nowrap}
+#cx .sh .c:last-child{border-right:0}
+#cx .sh .c.act{outline:4px solid #1A242E;outline-offset:-4px}
+#cx .sh .car{display:inline-block;width:3px;height:40px;background:#1A242E;margin-left:1px}
 #end{position:absolute;inset:0;z-index:60;display:none;overflow:hidden}
 #end .lock{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center}
 #end .row{display:flex;align-items:center;gap:34px}
@@ -231,7 +247,7 @@ body.dark #end .cta{background:#1A242E;color:#fff;box-shadow:0 26px 50px #0008}
 <div id="glow"></div>
 ${[0, 1, 2].map((i) => `<div class="ph" id="ph${i}"><div class="bd"><div class="scr"><div class="isl"></div><div class="sb"><span class="tm"></span><span class="r"><span class="i sg"></span><span class="i">battery_full</span></span></div>${[0, 1].map(() => `<div class="lay"><img class="im"><div class="chat"><div class="chead"><div class="av">J</div><div><b>Ate Joy</b><small>online</small></div></div><div class="cv"><div class="ccol"></div></div></div><div class="hl"></div><div class="tc"></div><div class="trg"></div></div>`).join('')}</div></div></div>`).join('')}
 <div class="gnd" id="scrim"></div>
-<div id="sheet"></div><div id="card"><img></div>
+<div id="sheet"></div><div id="cx"></div><div id="card"><img></div>
 <div id="slot"></div><div id="recw"><div id="rec"></div></div>
 <div id="num"><div id="na"></div><div id="nb"></div></div>
 <div id="air"><span class="i">airplanemode_active</span>Airplane mode: On</div>
@@ -332,12 +348,18 @@ function pageMain(D) {
     }
     for (let i = 0; i < 8; i++) if (!used.has(i)) $('n' + i).style.display = 'none';
   }
+  const styleHd = (el, h) => {
+    if (!h.f1) return;
+    el.querySelectorAll('.l1').forEach((d) => { d.style.fontSize = h.f1 + 'px'; d.style.lineHeight = h.lh; });
+    el.querySelectorAll('.l2').forEach((d) => { d.style.fontSize = h.f2 + 'px'; d.style.lineHeight = h.lh; });
+    el.style.whiteSpace = h.nw ? 'nowrap' : '';
+  };
   function drawHds(list) {
     for (let i = 0; i < 3; i++) {
       const el = $('hd' + i), h = (list || [])[i];
       if (!h) { el.style.display = 'none'; continue; }
       el.className = 'hd' + (h.sm ? ' sm' : '');
-      el.innerHTML = hdHtml(h);
+      el.innerHTML = hdHtml(h); styleHd(el, h);
       Object.assign(el.style, { display: 'block', left: h.left + 'px', right: h.right + 'px', top: h.top + 'px' });
       const o = h.o || 0;
       [['.l1', h.a1], ['.l2', h.a2]].forEach(([q, a]) => { const d = el.querySelector(q); if (d) { d.style.opacity = a * (1 - o); d.style.transform = 'translateY(' + (40 * (1 - a) - 30 * o) + 'px)'; } });
@@ -357,7 +379,7 @@ function pageMain(D) {
   async function drawCard(c) {
     const el = $('card');
     if (!c) { el.style.display = 'none'; return; }
-    Object.assign(el.style, { display: 'block', left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px' });
+    Object.assign(el.style, { display: 'block', left: c.x + 'px', top: c.y + 'px', width: c.w + 'px', height: c.h + 'px', borderRadius: (c.r ?? 40) + 'px', boxShadow: c.noShadow ? 'none' : '' });
     const img = el.firstChild;
     await load(img, c.src);
     Object.assign(img.style, { width: c.iw + 'px', height: c.ih + 'px', top: c.it + 'px' });
@@ -387,10 +409,19 @@ function pageMain(D) {
   window.measureHd = (d) => {
     const el = $('hdm');
     el.className = 'hd' + (d.sm ? ' sm' : '');
-    el.innerHTML = hdHtml(d);
+    el.innerHTML = hdHtml(d); styleHd(el, d);
     Object.assign(el.style, { display: 'block', left: d.left + 'px', right: d.right + 'px', top: '-4000px' });
     return el.getBoundingClientRect().height;
   };
+  // R6: widths of a text in a font (canvas, with letter-spacing), and the numeral's metrics
+  window.measureSpan = (font, text, ls) => { const c = document.createElement('canvas').getContext('2d'); c.font = font; c.letterSpacing = ls || '0px'; return c.measureText(text).width; };
+  window.inkBox = (font, text, ls) => { const c = document.createElement('canvas').getContext('2d'); c.font = font; c.letterSpacing = ls || '0px'; const m = c.measureText(text); return { l: -m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight }; };
+  window.numMetrics = (fs) => {
+    const c = document.createElement('canvas').getContext('2d'); c.font = '700 ' + fs + 'px Outfit';
+    const m = c.measureText('H'), fa = m.fontBoundingBoxAscent, fd = m.fontBoundingBoxDescent;
+    return { capH: m.actualBoundingBoxAscent, baseline: (fs - (fa + fd)) / 2 + fa, digits: ['1', '2', '3'].map((d) => c.measureText(d).width) };
+  };
+  window.measureEl = (id) => { const r = $(id).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
   window.measureNt = (d) => {
     const el = $('ntm');
     el.firstChild.innerHTML = peso(d.text);
@@ -415,23 +446,27 @@ function pageMain(D) {
     if (gp) Object.assign(gl.style, { display: 'block', left: gp.glow.cx - 600 + 'px', top: gp.glow.cy - 850 + 'px' }); else gl.style.display = 'none';
     const sc = $('scrim');
     if (st.scrim) {
-      const a = st.scrim.sc;
-      const m = 'linear-gradient(#000 ' + a + 'px,rgba(0,0,0,.93) ' + (a + 72) + 'px,transparent ' + (a + 160) + 'px)';
-      Object.assign(sc.style, { display: 'block', height: (a + 160) + 'px', webkitMaskImage: m, maskImage: m });
+      const a = st.scrim.sc, f = st.scrim.f ?? 160;
+      const m = 'linear-gradient(#000 ' + a + 'px,rgba(0,0,0,.93) ' + (a + 0.45 * f) + 'px,transparent ' + (a + f) + 'px)';
+      Object.assign(sc.style, { display: 'block', height: (a + f) + 'px', webkitMaskImage: m, maskImage: m });
     } else sc.style.display = 'none';
     drawSheet(st.sheet);
+    $('cx').innerHTML = st.cx || '';
     await drawCard(st.card);
     drawRec(st.rec);
     const num = $('num');
     if (st.num) {
       num.style.display = 'block';
+      const g = st.num.g || { x: 60, y: 170, w: 220, h: 220, fs: 220 };
+      Object.assign(num.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' });
       const a = $('na'), b = $('nb'), k = ease(st.num.k);
+      for (const d of [a, b]) { d.style.fontSize = g.fs + 'px'; d.style.lineHeight = '1'; d.style.height = g.h + 'px'; }
       a.textContent = st.num.a ?? ''; b.textContent = st.num.b;
       a.style.display = st.num.a && st.num.k < 1 ? 'block' : 'none';
-      a.style.transform = 'translateY(' + (-220 * k) + 'px)'; b.style.transform = 'translateY(' + (220 * (1 - k)) + 'px)';
+      a.style.transform = 'translateY(' + (-g.h * k) + 'px)'; b.style.transform = 'translateY(' + (g.h * (1 - k)) + 'px)';
     } else num.style.display = 'none';
     const air = $('air');
-    if (st.air) Object.assign(air.style, { display: 'flex', left: st.air.x + 'px', top: st.air.y + 'px', opacity: Math.min(1, st.air.k * 3), transform: 'translate(-50%,0) rotate(-3deg) scale(' + (0.6 + 0.4 * back(st.air.k)) + ')' }); else air.style.display = 'none';
+    if (st.air) Object.assign(air.style, { display: 'flex', left: st.air.x + 'px', top: st.air.y + 'px', opacity: Math.min(1, st.air.k * 3), transform: 'translate(-50%,0) rotate(' + (st.air.rot ?? -3) + 'deg) scale(' + (0.6 + 0.4 * back(st.air.k)) + ')' }); else air.style.display = 'none';
     for (let i = 0; i < 2; i++) {
       const p = (st.pills || []).find((q) => q.id === i), el = $('p' + i);
       if (!p) { el.style.display = 'none'; continue; }
@@ -621,30 +656,73 @@ function fmtC() {
     for (const q of sel) if (q.s <= sm) act = [q.r, q.c];
     return { cells, act };
   };
-  const T1 = HD('same 3 gastos.', 'sino mas mabilis?', { top: 90 }), T2 = HD(`type it: ${fmtT(TOTAL_SIM)}`, `say it: ${fmtT(doneDur)}.`, { top: 90 });
+  // R6 layout: two cards under a two-line headline (all numbers are canvas px)
+  const HL = { top: 150, left: 64, right: 64, f1: 60, f2: 68, lh: 1.1, nw: true };
+  const T1 = HD('same 3 gastos.', 'sino mas mabilis?', HL), T2 = HD(`type it: ${fmtT(TOTAL_SIM)}`, `say it: ${fmtT(doneDur)}.`, HL);
   const seq = [{ def: T1, t0: 0, t1: tRes }, { def: T2, t0: tRes }];
-  const SAY = NTM('say it', 470, 0);
   // The handle of the voice sheet on the take frame at 'Got it: 3 expenses' (measured: y 1258-1270 of 2628).
-  const CROP = 1258 - 12, CS = 960 / 1236;
+  const CROP = 1258 - 12;
+  const CX0 = 64, CWD = 952, PADC = 28, IX = CX0 + PADC, IW = CWD - 2 * PADC, CS = IW / 1236, ROWH = 88, SHH = 224, KAPE_END = 2352, CROP_END = KAPE_END + 24;   // R6b: the window ends 24 source px below the Kape row
   const lunchT = real(ops.filter((o) => o.r === 1 && o.c === 0).at(-1).s) + 0.15;
+  let LW = null;                                           // label widths, measured in the page
+  const measure = async (page) => { LW = await page.evaluate(() => ({ type: window.measureSpan('600 44px Outfit', 'type it'), say: window.measureSpan('600 44px Outfit', 'say it'), done: window.measureSpan('600 44px Outfit', 'done') })); };
+  const mixc = (a, b2, k) => '#' + [0, 1, 2].map((i) => Math.round(a[i] + (b2[i] - a[i]) * k).toString(16).padStart(2, '0')).join('');
+  const geo = () => {
+    const hb = T1.hb, y1 = hb + 56, h1 = PADC + ROWH + 20 + SHH + PADC, y2 = y1 + h1 + 40, winY = y2 + PADC + ROWH + 20, winH = (CROP_END - CROP) * CS, h2 = PADC + ROWH + 20 + winH + PADC;
+    return { hb, y1, h1, y2, h2, row1: y1 + PADC, row2: y2 + PADC, shY: y1 + PADC + ROWH + 20, winY, winH };
+  };
+  let asserted = false;
+  const assertLayout = () => {
+    const g = geo(), res = [];
+    const chk = (name, ok, v) => { res.push(`${ok ? 'PASS' : 'FAIL'} ${name}: ${v}`); if (!ok) throw new Error(`C layout assertion failed: ${name} ${v}`); };
+    const pwMax = '21.8 s'.length * 33.6 + 44;
+    chk('side margins >= 64', CX0 >= 64 && 1080 - (CX0 + CWD) >= 64, `left ${CX0}, right ${1080 - CX0 - CWD}`);
+    chk('headline top 150, to card 1 = 56', g.y1 - g.hb === 56, `hb ${g.hb.toFixed(1)}, card1 top ${g.y1.toFixed(1)}`);
+    chk('card gap 40', Math.abs(g.y2 - (g.y1 + g.h1) - 40) < 0.01, `${(g.y2 - g.y1 - g.h1).toFixed(1)}`);
+    chk('card 2 bottom <= 1800 (= window bottom + 28)', g.y2 + g.h2 <= 1800 && Math.abs(g.y2 + g.h2 - (g.winY + g.winH + PADC)) < 0.01, `card 2 bottom ${(g.y2 + g.h2).toFixed(1)}, window ${g.winY.toFixed(1)}..${(g.winY + g.winH).toFixed(1)}`);
+    chk('inside-card gaps >= 20', 20 >= 20 && PADC >= 20, `row->content 20, padding ${PADC}`);
+    const pl = IX + IW - pwMax, badgeL = pl - 20 - 76;
+    chk('label vs x4 badge gap >= 20', badgeL - (IX + LW.type) >= 20, `${(badgeL - IX - LW.type).toFixed(1)}`);
+    chk('label+done vs timer gap >= 20', pl - (IX + LW.say + 16 + LW.done) >= 20, `${(pl - IX - LW.say - 16 - LW.done).toFixed(1)}`);
+    const ww = IW, scale = CS, top = CROP, bottom = CROP + g.winH / scale;
+    chk('say-it window shows transcript + all 3 money rows, ends 24 below Kape (no nav/FAB)', top <= 1380 && Math.abs(bottom - CROP_END) < 0.01 && bottom - KAPE_END === 24, `source y ${top}..${bottom.toFixed(0)} (transcript from ~1380, last row ends 2352)`);
+    chk('window width = card inner width', ww === CWD - 56, `${ww}`);
+    console.log('C layout assertions\n' + res.join('\n'));
+    fs.mkdirSync(`${B}/format-C`, { recursive: true });
+    fs.writeFileSync(`${B}/format-C/layout.txt`, res.join('\n') + `\n${JSON.stringify(g)}\n`);
+  };
+  const cellHtml = (c) => c.replace(/₱/g, '<span style="font-family:Roboto">₱</span>');
   const frame = (t) => {
     const st = { t, dark: false };
     if (t >= cardAt) { st.e = t - cardAt; return st; }
-    // header rows (labels, chips) sit between the title, the sheet and the card; nothing sits on the sheet or the card
-    const hb = T1.hb, y1 = hb + 80, sy = hb + 150, sb = sy + 336, y2 = sb + 70, cy = sb + 140, ch = 1880 - cy;
+    if (!asserted) { asserted = true; assertLayout(); }
+    const g = geo();
     const sm = Math.min(TOTAL_SIM, simAt(t));
     const { cells, act } = cellsAt(sm);
     const fin = sm >= TOTAL_SIM - 1e-9;
-    st.sheet = { x: 60, y: sy, w: 960, h: 336, cells, act: fin ? null : act, blink: Math.floor(t * 2.2) % 2 === 0 };
+    const blink = Math.floor(t * 2.2) % 2 === 0;
     const tk = t < tR ? speech : Math.min(speech + (t - tR), endTake);
-    st.card = { x: 60, y: cy, w: 960, h: ch, src: M.src(tk), iw: 960, ih: 2628 * CS, it: -CROP * CS };
+    st.card = { x: IX, y: g.winY, w: IW, h: g.winH, src: M.src(tk), iw: IW, ih: 2628 * CS, it: -CROP * CS, r: 36, noShadow: true };
     const rv = Math.min(Math.max(0, tk - speech), doneDur), gr = clamp((t - tDone) / 0.15);
-    const tt = fmtT(sm), chipW = tt.length * 57.6 + 52;
-    st.pills = [{ id: 0, x: 1020, y: y1 + 64, text: tt }, { id: 1, x: 1020, y: y2 + 64, text: fmtT(rv), green: gr }];
-    const nts = [nt(1, 'type it', t, -1, { x: 60, w: 470, y: y1 - 46, align: 'left' }), nt(2, 'say it', t, -1, { x: 60, w: 470, y: y2 - 46, align: 'left' })];
-    if (t >= tDone && t < tRes) nts.push(nt(3, 'done', t, tDone, { x: 60 + SAY.tw + 16, w: 300, y: y2 - 46, align: 'left' }));
-    if (t >= tFF && sm < TOTAL_SIM - 1e-9) nts.push(nt(4, '×4', t, tFF, { x: 1020 - chipW - 16 - 200, w: 200, y: y1 - 46, align: 'right' }));
-    st.nts = nts.filter(Boolean);
+    const tt = fmtT(sm), tt2 = fmtT(rv);
+    const pill = (txt, rowY, green) => {
+      const pw = txt.length * 33.6 + 44;
+      return { l: IX + IW - pw, html: `<div class="tm" style="left:${IX + IW - pw}px;top:${rowY + 8}px;width:${pw}px;height:72px;background:${mixc([243, 241, 236], [60, 160, 107], green)};color:${mixc([26, 36, 46], [255, 255, 255], green)}">${txt}</div>` };
+    };
+    const p1 = pill(tt, g.row1, 0), p2 = pill(tt2, g.row2, gr);
+    const card = (y, h) => `<div class="abs" style="left:${CX0}px;top:${y}px;width:${CWD}px;height:${h}px;border-radius:28px;background:#fff;box-shadow:${PAPER}"></div>`;
+    let html = card(g.y1, g.h1) + card(g.y2, g.h2);
+    html += `<div class="row" style="left:${IX}px;top:${g.row1}px;height:${ROWH}px">type it</div>`;
+    const doneK = t >= tDone && t < tRes ? ease3(clamp((t - tDone) / 0.12)) : 0;
+    html += `<div class="row" style="left:${IX}px;top:${g.row2}px;height:${ROWH}px">say it<span style="margin-left:16px;opacity:${doneK}">done</span></div>`;
+    html += p1.html + p2.html;
+    if (t >= tFF && sm < TOTAL_SIM - 1e-9) html += `<div class="x4" style="left:${p1.l - 20 - 76}px;top:${g.row1 + 18}px;width:76px;height:52px;opacity:${ease3(clamp((t - tFF) / 0.12))}">×4</div>`;
+    const rows = [['Item', '₱', 'Category'], ...cells];
+    html += `<div class="sh" style="left:${IX}px;top:${g.shY}px;width:${IW}px;height:${SHH}px">` + rows.map((r, ri) => `<div class="r${ri === 0 ? ' h' : ''}">` + r.map((c, ci) => {
+      const a = !fin && act[0] === ri - 1 && act[1] === ci;
+      return `<div class="c${a ? ' act' : ''}">${cellHtml(c)}${a && blink ? '<span class="car"></span>' : ''}</div>`;
+    }).join('') + '</div>').join('') + '</div>';
+    st.cx = html;
     st.hds = hdStates(t, seq);
     st.phones = [];
     return st;
@@ -655,7 +733,7 @@ function fmtC() {
     ...s('pop-1', tR + M.label('₱180') - speech, -15, { pan: 0.4 }), ...s('pop-2', tR + M.label('₱250') - speech, -23, { pan: 0.4 }), ...s('pop-3', tR + M.label('₱140') - speech, -20, { pan: 0.4 }),
     ...s('pop-2', tDone, -14, { duck: 3 }), ...s('whoosh-soft', tFF, -20), ...s('click', tEndL, -15), ...s('pop-1', tRes, -15),
   ];
-  return { H, dark: false, bed, cardAt, frame, sfx, lockTop: 700, polish: lunchT,
+  return { H, dark: false, bed, cardAt, frame, sfx, lockTop: 700, polish: lunchT, measure,
     stills: [0, tR + 0.2, tR + 1.5, lunchT, tDone + 0.2, tFF + 0.4, (tFF + tEndL) / 2, tEndL + 0.15, tRes + 0.2, tRes + 0.5, tRes + 1.4, ...endStills(cardAt)] };
 }
 
@@ -719,14 +797,65 @@ function fmtE() {
   const snap = (x) => Math.round(x / (P / 2)) * (P / 2); // nearest half beat
   const s1 = snap(1.8), s2 = snap(4.2), s3 = snap(6.6), cardAt = snap(9.7);
   const ST = [0, s1, s2, s3, cardAt];
-  const HOOK = HD('3 bagay na ginagawa ng budget app ko', 'na di ko in-expect.');
-  const IT = [
-    HD('naiintindihan', 'Taglish ko.', { sm: true, left: 300, top: 190 }),
-    HD('sinasabi kung magkano', 'lang pwede today.', { sm: true, left: 300, top: 190 }),
-    HD('gumagana kahit', 'naka-airplane mode.', { sm: true, left: 300, top: 190 }),
-  ];
+  // R6 layout. Header band: top y 160; items 1-3 = numeral + 36 px + a two-line text column, centred as one group.
+  // 88/96 instead of 96/104: at 900 px wide the first line would wrap into three lines (four lines in all)
+  const HOOK = HD('3 bagay na ginagawa ng budget app ko', 'na di ko in-expect.', { top: 160, left: 90, right: 90, f1: 88, f2: 96, lh: 1.0 });
+  const LINES = [['naiintindihan', 'Taglish ko.'], ['sinasabi kung magkano', 'lang pwede today.'], ['gumagana kahit', 'naka-airplane mode.']];
+  const IT = LINES.map(([l1, l2]) => HD(l1, l2, { sm: true, nw: true, lh: 1.1 }));
   const seq = [{ def: HOOK, t0: 0, t1: s1 }, { def: IT[0], t0: s1, t1: s2 }, { def: IT[1], t0: s2, t1: s3 }, { def: IT[2], t0: s3 }];
   const RD = 1.6, ringAt = (i) => (i === 1 ? s2 + 0.8 : s3 + 0.5);
+  const LY = { winTop: 440, pillTop: 0, num: [], asserts: [] };
+  const measure = async (page) => {
+    // R6b: after the fonts have loaded, and on ink boxes (not advance widths)
+    await page.evaluate(async () => { await Promise.all(['400 56px Outfit', '700 64px Outfit', '700 200px Outfit', '46px "Material Icons Round"'].map((f) => document.fonts.load(f, 'naiintindihan Taglish 123 airplanemode_active'))); await document.fonts.ready; });
+    const nm = await page.evaluate(() => window.numMetrics(200));
+    const dig = await page.evaluate(() => ['1', '2', '3'].map((d) => window.inkBox('700 200px Outfit', d, '0px')));
+    const GAPN = 36;
+    const colInk = (f1, f2) => Promise.all(LINES.map(async ([l1, l2]) => {
+      const a = await page.evaluate(([t, x]) => window.inkBox('400 ' + x + 'px Outfit', t, '-0.4px'), [l1, f1]);
+      const b2 = await page.evaluate(([t, x]) => window.inkBox('700 ' + x + 'px Outfit', t, '-0.4px'), [l2, f2]);
+      return { l: Math.min(a.l, b2.l), r: Math.max(a.r, b2.r), l1: a.r - a.l, l2: b2.r - b2.l };
+    }));
+    let f1 = 56, f2 = 64, ink = await colInk(f1, f2);
+    while (Math.max(...ink.map((k) => Math.max(k.l1, k.l2))) > 700 && f1 > 48) { f1 -= 4; f2 -= 4; ink = await colInk(f1, f2); }
+    const textH = (f1 + f2) * 1.1, capTop = nm.baseline - nm.capH, numTop = 160 - capTop, capCentre = 160 + nm.capH / 2;
+    const textTop = capCentre - textH / 2, bandTop = Math.min(160, textTop), bandBottom = Math.max(160 + nm.capH, textTop + textH);
+    LY.winTop = bandBottom + 140;
+    const pill = await page.evaluate(() => { const el = document.getElementById('air'); el.style.display = 'flex'; el.style.transform = 'none'; el.style.left = '0px'; el.style.top = '0px'; const r = el.getBoundingClientRect(); el.style.display = 'none'; return [r.width, r.height]; });
+    LY.pillTop = bandBottom + (140 - pill[1]) / 2;
+    const rep = [];
+    const chk = (name, ok, v) => { rep.push(`${ok ? 'PASS' : 'FAIL'} ${name}: ${v}`); if (!ok) throw new Error(`E layout assertion failed: ${name} ${v}`); };
+    IT.forEach((d, i) => {
+      const k = ink[i], dg = dig[i];
+      const numInkW = dg.r - dg.l, textInkW = k.r - k.l, inkW = numInkW + GAPN + textInkW;
+      const inkL = (1080 - inkW) / 2, inkR = inkL + inkW;
+      const numX = inkL - dg.l;                         // the numeral box's origin, so its ink starts at inkL
+      const textInkL = inkL + numInkW + GAPN, tx = textInkL - k.l;   // the column's origin
+      Object.assign(d, { left: tx, right: Math.max(0, 1080 - tx - k.r - 30), top: textTop, f1, f2 });
+      LY.num[i] = { x: numX, y: numTop, w: Math.max(dg.r, 1) + 8, h: 200, fs: 200 };
+      LY.ink = LY.ink || [];
+      LY.ink[i] = { numInk: [inkL, inkL + numInkW], textInk: [textInkL, inkR], inkL, inkR };
+      chk(`item ${i + 1} ink margins equal (<= 2 px) and >= 72`, Math.abs(inkL - (1080 - inkR)) <= 2 && inkL >= 72, `left ${inkL.toFixed(1)} right ${(1080 - inkR).toFixed(1)}`);
+      chk(`item ${i + 1} numeral-ink to text-ink gap = 36`, Math.abs(textInkL - (inkL + numInkW) - 36) < 0.01, `numeral ink ${inkL.toFixed(1)}..${(inkL + numInkW).toFixed(1)}, text ink ${textInkL.toFixed(1)}..${inkR.toFixed(1)}`);
+      chk(`item ${i + 1} no header line wraps (widest <= 700)`, Math.max(k.l1, k.l2) <= 700, `ink lines ${k.l1.toFixed(0)}/${k.l2.toFixed(0)}`);
+    });
+    chk('band top = 160 on every item', Math.abs(bandTop - 160) < 0.5, `band ${bandTop.toFixed(1)}..${bandBottom.toFixed(1)} (cap ${nm.capH.toFixed(1)}, text col ${textH.toFixed(1)} at ${textTop.toFixed(1)})`);
+    chk('text column centre = numeral cap-height centre', Math.abs((textTop + textH / 2) - capCentre) < 0.5, `${(textTop + textH / 2).toFixed(1)} vs ${capCentre.toFixed(1)}`);
+    chk('window / phone top = band bottom + 140', Math.abs(LY.winTop - bandBottom - 140) < 0.01, `top ${LY.winTop.toFixed(1)}`);
+    chk('pill gaps >= 24', (LY.pillTop - bandBottom) >= 24 && (LY.winTop - LY.pillTop - pill[1]) >= 24, `above ${(LY.pillTop - bandBottom).toFixed(1)}, below ${(LY.winTop - LY.pillTop - pill[1]).toFixed(1)} (pill ${pill[0].toFixed(0)}x${pill[1].toFixed(0)})`);
+    chk('pill side margins >= 72', (1080 - pill[0]) / 2 >= 72, `${((1080 - pill[0]) / 2).toFixed(1)}`);
+    LY.asserts = rep;
+    console.log('E layout assertions\n' + rep.join('\n'));
+    fs.mkdirSync(`${B}/format-E`, { recursive: true });
+    fs.writeFileSync(`${B}/format-E/layout.txt`, rep.join('\n') + `\n${JSON.stringify({ f1, f2, ink: LY.ink, numTop, LY: { winTop: LY.winTop, pillTop: LY.pillTop } })}\n`);
+  };
+  const afterMeasure = () => {
+    const exp = (HOOK.f1 * 2 + HOOK.f2) * HOOK.lh;
+    const ok = Math.abs(HOOK.h - exp) < 4;
+    const line = `${ok ? 'PASS' : 'FAIL'} hook header is three lines, width <= 900: height ${HOOK.h.toFixed(1)} (expected ${exp.toFixed(1)}), box ${HOOK.left}..${1080 - HOOK.right}`;
+    console.log(line); fs.appendFileSync(`${B}/format-E/layout.txt`, line + '\n');
+    if (!ok) throw new Error(line);
+  };
   const frame = (t) => {
     const st = { t, dark: false };
     if (t >= cardAt) { st.e = t - cardAt; return st; }
@@ -738,30 +867,31 @@ function fmtE() {
       let lift = 0;
       if (i > 0 && u < 0.35) lift = 1400 * (1 - outC(u / 0.35));
       if (i < 3 && t >= t1) lift = -2200 * clamp((t - t1) / 0.3) ** 2;
-      if (i === 3 && false) lift = 0;
       let p;
       if (i === 0) {
         const hb = HOOK.hb ?? 466;
-        p = phone({ scale: 1.16, top: lerp(hb + 260, hb + 60, outC(t / 0.6)), bottomGap: NOBG, lift }, () => [lay(scr('home_609pm'), '6:09')], 10);
+        p = phone({ scale: 1.16, top: lerp(hb + 340, hb + 140, outC(t / 0.6)), bottomGap: NOBG, lift }, () => [lay(scr('home_609pm'), '6:09')], 10);
       } else {
         const fy = [0, mid(BOX.transc), mid(BOX.home), mid(BOX.badge)][i];
-        p = phone({ scale: 1.16, fy, anchorY: 1150, topMax: 640, bottomGap: NOBG, lift }, (e) => {
+        const pos = i === 2 ? { top: LY.winTop } : { fy, anchorY: 1150, topMax: 640 };       // item 2 is a full phone whose top is the window top
+        p = phone({ scale: 1.16, ...pos, bottomGap: NOBG, lift }, (e) => {
           if (i === 1) return [lay(T.src(Math.min(1.25 + u, 5.8)), '6:09')];
           if (i === 2) { const k = (t - ringAt(1)) / RD; return [lay(M.src(Math.min(homeAt - 0.2 + u, homeAt + 2.6)), '6:09', k >= 0 && k < 1 ? { hl: ringE(BOX.home, e, RD, k) } : {})]; }
           const k = (t - ringAt(2)) / RD;
           return [lay(scr('n_listening'), '6:09', { airplane: true, ...(k >= 0 && k < 1 ? { hl: ringE(BOX.badge, e, RD, k) } : {}) })];
         }, 10 + i);
+        p.win = i !== 2;
       }
       ps.push(p);
     }
     st.phones = ps;
     st.hds = hdStates(t, seq);
-    if (t >= s1) st.scrim = scrimIf(ps, 410 - 24 + 24, 430); // items: hb 410, on whenever a phone's top is < 430
+    if (t >= s1 && ps.some((p) => p.win)) st.scrim = { sc: LY.winTop, f: 48 };
     if (t >= s1) {
       const i = ST.findIndex((x, j) => t >= x && t < ST[j + 1]); // 1..3
       const u = t - ST[i];
-      st.num = { a: i > 1 ? String(i - 1) : null, b: String(i), k: clamp(u / 0.3) };
-      if (i === 3 && t >= s3 + 0.3) st.air = { x: 540, y: 470, k: clamp((t - s3 - 0.3) / 0.3) };
+      st.num = { a: i > 1 ? String(i - 1) : null, b: String(i), k: clamp(u / 0.3), g: LY.num[i - 1] };
+      if (i === 3 && t >= s3 + 0.3) st.air = { x: 540, y: LY.pillTop, k: clamp((t - s3 - 0.3) / 0.3), rot: 0 };
     }
     return st;
   };
@@ -773,7 +903,7 @@ function fmtE() {
     ...s('pop-1', ringAt(1), -16, { duck: 3 }), ...s('pop-1', ringAt(2), -16, { duck: 3 }), ...s('click', s3 + 0.3, -17),
   ];
   console.log(`E: boundaries ${[s1, s2, s3, cardAt].map((x) => x.toFixed(3)).join(' / ')} (half beats of ${P.toFixed(4)})`);
-  return { H, dark: false, bed, cardAt, frame, sfx, lockTop: 700, polish: ringAt(1) + 0.6,
+  return { H, dark: false, bed, cardAt, frame, sfx, lockTop: 700, polish: ringAt(1) + 0.6, measure, afterMeasure,
     stills: [0, 1.0, s1 - 0.05, s1 + 0.2, s1 + 1.5, s2 + 0.2, ringAt(1) + 0.6, s3 + 0.2, s3 + 0.9, ringAt(2) + 0.6, ...endStills(cardAt)] };
 }
 
@@ -830,7 +960,7 @@ ${helper}
 
 // ================= I: slideshow (the P1 phone, NT on top) =================
 async function runI() {
-  const OUT = 'docs/launch-video/renders/v2/formats/slideshow';
+  const OUT = `${OUT_ROOT}/formats/slideshow`;
   const sizes = [{ H: 1920, dir: OUT }, { H: 1350, dir: `${OUT}/carousel` }];
   const bp = fs.readFileSync('docs/store-screenshots/build.py', 'utf8');
   const hasFree = /\bFree\b/.test(bp) && /No account/.test(bp);
@@ -902,7 +1032,9 @@ const browser = await chromium.launch({ args: ['--allow-file-access-from-files']
 const page = await browser.newPage({ viewport: { width: W, height: F.H } });
 await page.goto(abs(`${out}/page.html`), { waitUntil: 'networkidle' });
 await page.evaluate(() => document.fonts.ready);
+if (F.measure) await F.measure(page);
 for (const d of HDS) { d.h = await page.evaluate((x) => window.measureHd(x), d); d.hb = d.top + d.h; console.log(`headline "${d.l1} / ${d.l2}": top ${d.top} height ${d.h} -> hb ${d.hb}`); }
+if (F.afterMeasure) F.afterMeasure();
 for (const d of NTS) { const m = await page.evaluate((x) => window.measureNt(x), d); d.h = m.h; d.tw = m.tw; d.hb = d.y + d.h; console.log(`NT "${d.text}": y ${d.y} height ${d.h} -> bottom ${d.hb}`); }
 const N = Math.round(total * FPS);
 const list = ONLY ? ONLY.map((x) => Math.round(x * FPS)) : [...Array(N).keys()];
@@ -913,8 +1045,8 @@ for (const i of list) {
   await page.evaluate((x) => window.render(x), st);
   await page.screenshot({ path: `${out}/frames/${String(i).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 92 });
   if (ONLY && i === polishI) {
-    fs.mkdirSync('docs/launch-video/renders/v2/formats/check/polish', { recursive: true });
-    await page.screenshot({ path: `docs/launch-video/renders/v2/formats/check/polish/${X}.jpg`, type: 'jpeg', quality: 90 });
+    fs.mkdirSync(`${OUT_ROOT}/formats/check/polish`, { recursive: true });
+    await page.screenshot({ path: `${OUT_ROOT}/formats/check/polish/${X}.jpg`, type: 'jpeg', quality: 90 });
     logLines.push(`polish still: t=${(i / FPS).toFixed(3)} -> check/polish/${X}.jpg`);
   }
   if (ONLY) {
@@ -936,7 +1068,7 @@ const timeline = {
 fs.writeFileSync(`${out}/timeline.json`, JSON.stringify(timeline, null, 1));
 const mix = spawnSync('python', ['-E', 'tool/launch_video/mix.py', `${out}/timeline.json`, `${out}/mix.wav`], { stdio: 'inherit' });
 if (mix.status !== 0) process.exit(1);
-const dest = `docs/launch-video/renders/v2/formats/typed-format-${X}-${SLUG[X]}-novoice.mp4`;
+const dest = `${OUT_ROOT}/formats/typed-format-${X}-${SLUG[X]}-novoice.mp4`;
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 const enc = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', `${out}/frames/%05d.jpg`, '-i', `${out}/mix.wav`,
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', String(FPS),

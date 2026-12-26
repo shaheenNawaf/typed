@@ -7,12 +7,8 @@ phones, laid back in perspective. Rows are lifted out of the real screen
   python -E build_b.py          # writes b1.html .. b7.html
   node shoot.js <html> <png>    # renders one at 1080x1920
 """
-import math
-
-from build import CSS, FONTS, HERE, R, TL, TR, TYPED, card, pill
+from build import CSS, FONTS, HERE, R, TL, TR, TYPED, card, emptied, lift, pill
 from PIL import Image
-
-F = 722 / 1236  # css px per screen-image px, inside an unscaled phone
 
 CSS_B = CSS + """
 .hl.c{left:60px;right:60px;text-align:center}
@@ -44,27 +40,6 @@ def phone(screen, left, top, rot=0, scale=1, airplane=False, time='6:09', tf=Non
             f'<div class="sb" style="background:{top_px};color:{fg}"><span>{time}</span>'
             f'<span class="r"><span class="i">{plane}</span><span class="i">battery_full</span></span></div>'
             f'<img src="screens/{screen}.png"></div></div>')
-
-
-def lift(screen, box, ph, m=1.12, dx=0, dy=0, rot=0, radius=40, z=5):
-    """A real piece of the screen, raised over its own spot in the phone.
-
-    box is (x0, y0, x1, y1) in screen-image px; ph is the phone's
-    (left, top, rot, scale); m is how much bigger than in the phone.
-    """
-    x0, y0, x1, y1 = box
-    left, top, prot, s = ph
-    lx, ly = 14 + (x0 + x1) / 2 * F, 84 + (y0 + y1) / 2 * F
-    a = math.radians(prot)
-    cx = left + s * (lx * math.cos(a) - ly * math.sin(a)) + dx
-    cy = top + s * (lx * math.sin(a) + ly * math.cos(a)) + dy
-    k = F * s * m
-    w, h = (x1 - x0) * k, (y1 - y0) * k
-    return (f'<div class="lift" style="left:{cx - w / 2:.1f}px;top:{cy - h / 2:.1f}px;'
-            f'width:{w:.1f}px;height:{h:.1f}px;border-radius:{radius * k:.1f}px;z-index:{z};'
-            f'transform:rotate({prot + rot}deg);'
-            f'background-image:url(screens/{screen}.png);background-size:{1236 * k:.1f}px auto;'
-            f'background-position:{-x0 * k:.1f}px {-y0 * k:.1f}px"></div>')
 
 
 def frame(name, ground, headline, body, hl='', centered=False, logo='l', fade=True):
@@ -123,14 +98,18 @@ frame('b4', 'indigo',
 # 5. Two phones, before and after: "grab 180" typed, then the real
 #    "Expense logged" snackbar on Home. The three pieces that tell the
 #    story are lifted out nearly full width, so they read at a glance.
+# The typing sheet sits at the bottom of the screen. Its words and its Money
+# card are raised to the top of the phone; the rest of the sheet is left blank.
+SHEET, WORDS, MONEY = (16, 1770, 1220, 2628), (24, 1754, 1212, 2080), (60, 2172, 1176, 2352)
 P5a = (40, 500, -5, 0.82)
 P5b = (420, 660, 4, 0.82)
 frame('b5', 'indigo',
       f'<span class="lt">Type “grab 180”.</span><br>Logged{R}',
       phone('f5_capture', *P5a[:2], rot=P5a[2], scale=P5a[3])
+      + emptied('f5_capture', SHEET, P5a)
       + phone('f5_logged', *P5b[:2], rot=P5b[2], scale=P5b[3], z=2)
-      + lift('f5_capture', (44, 48, 1188, 248), P5a, m=1.75, dx=182, dy=20, rot=2)
-      + lift('f5_capture', (60, 279, 608, 381), P5a, m=1.75, dx=80, dy=80, rot=2, radius=51)
+      + lift('f5_capture', WORDS, P5a, m=1.66, dx=108, dy=-795, rot=2, radius=56)
+      + lift('f5_capture', MONEY, P5a, m=1.6, dx=109, dy=-775, rot=2, radius=44)
       + lift('f5_logged', (32, 2170, 1192, 2302), P5b, m=1.72, dx=-104, dy=-168, rot=-2, radius=44),
       logo='r')
 

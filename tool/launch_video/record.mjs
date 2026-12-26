@@ -28,6 +28,26 @@ const ENDING = process.argv[4] || '';
 const MONEY = ENDING === 'money';
 let URL = process.argv[2] || 'http://localhost:8765/';
 if (MONEY && !URL.includes('scene=money')) URL += (URL.includes('?') ? '&' : '?') + 'scene=money';
+// The loops set: "loopsay" (voice memo, stops on the result cards; MEMO=<text>
+// replaces the memo) and "loopnote" (the Groceries note open in the editor,
+// RAW=1 for the plain-text version; records 2 s). Both also write take.json
+// parts (labels with boxes, marks) into OUT/loop.json.
+const LOOPSAY = ENDING === 'loopsay';
+const LOOPNOTE = ENDING === 'loopnote';
+// "looptype": the + → Task box. TYPE=<line> typed TYPE_FRAMES frames a
+// character (may be 1.5); SAVE=1 then presses the arrow (SAVE_LABEL).
+const LOOPTYPE = ENDING === 'looptype';
+// "loopllm": a voice memo, Done, the rules draft while "Refining…", then the
+// on-device model's three tasks. Fixed memo: the demo replays the model's
+// answer to these exact words. Nothing is saved.
+const LOOPLLM = ENDING === 'loopllm';
+const LOOP = LOOPSAY || LOOPNOTE || LOOPTYPE || LOOPLLM || (MONEY && !!process.env.LOOPJSON); // LOOPJSON=1 on money: also write loop.json (labels, boxes)
+if (LOOP && !URL.includes('scene=')) URL += (URL.includes('?') ? '&' : '?') + 'scene=' + ENDING + (LOOPNOTE ? '&raw=' + (process.env.RAW === '1' ? 1 : 0) : '');
+// Memo A ('... tawagan si Ate Joy bukas') parses to 1 expense and no task in the
+// rules tier; memo B gives 2 expenses + 1 task (Tomorrow) in the listening view.
+const MEMO = LOOPLLM
+  ? "we're out of cat food, I still haven't booked the flight home, probably do that tonight, and the sink is leaking again"
+  : process.env.MEMO || 'Grab 180, lunch 250, call Ate Joy bukas';
 const OUT = process.argv[3] || 'build/launch_video/take';
 const PROBE = process.env.PROBE; // "d:h:m,d:h:m": screenshots Home at those times, no take
 const FPS = 30;
@@ -48,7 +68,13 @@ const MONEY_WORDS = process.env.VOICE_WORDS
   : [['Paid', 0.0], ['180', 0.28], ['for', 0.78], ['Grab,', 0.95],
     ['then', 1.55], ['lunch', 1.75], ['250,', 2.08],
     ['then', 2.78], ['kape', 2.98], ['140.', 3.3]];
-const WORDS = MONEY ? MONEY_WORDS : [
+// loopsay: the memo word by word at the money pace (0.3 s a word, a breath
+// after a comma).
+const LOOP_WORDS = (process.env.VOICE_WORDS && JSON.parse(fs.readFileSync(process.env.VOICE_WORDS, 'utf8'))) || (() => {
+  let t = 0;
+  return MEMO.split(/\s+/).map((w) => { const r = [w, +t.toFixed(2)]; t += 0.3 + (/[,.]$/.test(w) ? 0.25 : 0); return r; });
+})();
+const WORDS = LOOPSAY || LOOPLLM ? LOOP_WORDS : MONEY ? MONEY_WORDS : [
   ['Remind', 0.6], ['me', 0.85], ['to', 1.0], ['pay', 1.15], ['Meralco', 1.35], ['bukas,', 1.8],
   ['tapos', 2.6], ['text', 2.95], ['Mama', 3.25], ['mamaya.', 3.5],
   ['Lunch', 4.7], ['250.', 5.0],
@@ -160,7 +186,7 @@ for (let i = 0; i < 600 && !(await page.evaluate(() => window.typedReady === tru
   await page.waitForTimeout(20);
   await step(false);
 }
-await find('Create');
+if (!LOOPNOTE) await find('Create');
 await play(3000, false); // fonts, first layout, entry animations
 
 // The take, on the recording's own clock (seconds from frame 0). The edit
@@ -192,12 +218,17 @@ const swipe = (at, x, y, dy, dur = 0.5) => {
   ev.push([at + (steps + 2) / FPS, up]);
   return ev;
 };
-const speechEnd = SPEECH_AT + (MONEY ? WORDS.at(-1)[1] + 0.45 : 5.35) + LAG;
+const speechEnd = SPEECH_AT + (LOOPSAY || LOOPLLM ? WORDS.at(-1)[1] + 0.45 : MONEY ? WORDS.at(-1)[1] + 0.45 : 5.35) + LAG;
 const E = speechEnd + 5.9; // the rest of the day starts after the first Done settles
 // money: after Log, Home holds while the per-day figure rolls; then Finance.
 const M = speechEnd + 1.6; // the Log tap
 const endings = {
   '': { events: [], end: speechEnd + 8.0 },
+  loopsay: { events: [], end: speechEnd + Number(process.env.TAIL || 2.5) },
+  loopnote: { events: [], end: 2.0 },
+  // Done, 1.4 s of refining, the change (~0.5 s), then 2.0 s held.
+  loopllm: { events: [], end: speechEnd + 0.6 + 1.4 + 0.5 + 2.0 },
+  looptype: { events: [], end: 0 }, // set below, from the line's length
   money: {
     events: [
       ...tap('Finance', M + 3.6),
@@ -221,18 +252,72 @@ const endings = {
 };
 const ending = endings[ENDING];
 if (!ending) throw new Error(`unknown ending: ${ENDING}`);
-const events = [
+// looptype: open the box off camera, then 15 frames empty, the characters,
+// a 90-frame hold and, with SAVE, the arrow and 75 more.
+const typeEvents = [];
+let homeBefore = null;
+const semantics = () => page.evaluate(() => [...document.querySelectorAll('flt-semantics')]
+  .map((e) => e.getAttribute('aria-label') || [...e.childNodes].filter((c) => c.nodeName !== 'FLT-SEMANTICS' && c.nodeName !== 'FLT-SEMANTICS-CONTAINER').map((c) => c.textContent).join('').trim())
+  .filter(Boolean));
+if (LOOPTYPE) {
+  const line = process.env.TYPE;
+  if (!line) throw new Error('looptype needs TYPE');
+  const per = Number(process.env.TYPE_FRAMES || 2);
+  homeBefore = await semantics();
+  await page.screenshot({ path: path.join(OUT, 'home-before.png') });
+  for (const name of ['Create', 'Task']) {
+    const p = await find(name);
+    await down(p);
+    await play(70, false);
+    await up();
+    await play(2000, false);
+  }
+  const focused = await page.evaluate(() => document.activeElement && document.activeElement.tagName);
+  if (focused !== 'INPUT' && focused !== 'TEXTAREA') throw new Error(`box not focused: ${focused}`);
+  const chars = [...line];
+  const at = chars.map((_, i) => Math.round(15 + i * per));
+  chars.forEach((ch, i) => typeEvents.push([at[i] / FPS, async () => {
+    if (i === 0) loopMarks.first_char = n;
+    if (i === chars.length - 1) loopMarks.last_char = n;
+    await page.keyboard.type(ch);
+  }]));
+  let frames = at.at(-1) + 91;
+  if (process.env.SAVE === '1') {
+    typeEvents.push([frames / FPS, async () => {
+      loopMarks.arrow_down = n;
+      const p = await find(process.env.SAVE_LABEL || 'Add task and log money');
+      log.push({ type: 'down', name: 'arrow', t: n / FPS, x: p.x / VIEW.width, y: p.y / VIEW.height });
+      await down(p);
+    }]);
+    typeEvents.push([(frames + 2) / FPS, async () => { log.push({ type: 'up', name: 'arrow', t: n / FPS }); await up(); }]);
+    frames += 75;
+  }
+  ending.end = frames / FPS;
+}
+const events = LOOPNOTE ? [] : LOOPTYPE ? typeEvents : [
   ...tap('Create', 0.5, 0.75),
-  ...WORDS.map(([w, t]) => [SPEECH_AT + t + LAG, say(w)]),
-  ...tap('Done', speechEnd + 0.6),
-  ...(MONEY ? tap('Log', M) : [...tap('Save', speechEnd + 1.6), ...tap('Done', speechEnd + 4.6)]),
+  ...WORDS.map(([w, t], i) => [SPEECH_AT + t + LAG, async () => { if (LOOPLLM && i === 0) loopMarks.first_word = n; if (LOOPLLM && i === WORDS.length - 1) loopMarks.last_word = n; if (i === WORDS.length - 1) loopMarks.lit_done = n; await say(w)(); }]),
+  ...(LOOPSAY ? [] : tap('Done', speechEnd + 0.6)),
+  ...(LOOPSAY || LOOPLLM ? [] : MONEY ? tap('Log', M) : [...tap('Save', speechEnd + 1.6), ...tap('Done', speechEnd + 4.6)]),
   ...ending.events,
 ].sort((a, b) => a[0] - b[0]);
 const END = PROBE ? speechEnd + 5.6 : ending.end;
 
 // First time each semantics label shows up (cards, chips, the snackbar).
 const seen = new Map();
+const loopMarks = {};
+const loopLabels = new Map(); // text -> { first_frame, box }
 async function watch() {
+  if (LOOP) {
+    const all = await page.evaluate(() => [...document.querySelectorAll('flt-semantics')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { t: (e.getAttribute('aria-label') || (e.textContent || '').trim()).split(String.fromCharCode(10))[0].trim(), b: [r.x, r.y, r.width, r.height] };
+    }).filter((l) => l.t && l.t.length < 80 && l.b[2] > 0 && l.b[3] > 0));
+    for (const l of all) {
+      const k = l.t + '@' + l.b.map(Math.round).join(',');
+      if (!loopLabels.has(k)) loopLabels.set(k, { text: l.t, first_frame: n - 1, box: l.b.map((v) => +v.toFixed(1)) });
+    }
+  }
   const labels = await page.evaluate(() => [...document.querySelectorAll('flt-semantics')]
     .map((e) => (e.getAttribute('aria-label') || (e.textContent || '').trim()).split(String.fromCharCode(10))[0].trim())
     .filter((l) => l && l.length < 60));
@@ -257,6 +342,17 @@ if (PROBE) {
   }
   await browser.close();
   process.exit(0);
+}
+if (LOOP) {
+  fs.writeFileSync(path.join(OUT, 'loop.json'), JSON.stringify({
+    fps: FPS, frames: n, viewport: [VIEW.width, VIEW.height], dpr: DPR, memo: LOOPSAY || LOOPLLM ? MEMO : null,
+    labels: [...loopLabels.values()], marks: loopMarks,
+    ...(LOOPTYPE ? { typed: process.env.TYPE, home_before: homeBefore, home_after: await semantics() } : {}),
+    final: await page.evaluate(() => [...document.querySelectorAll('flt-semantics')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: (e.getAttribute('aria-label') || (e.textContent || '').trim()).split(String.fromCharCode(10))[0].trim(), box: [r.x, r.y, r.width, r.height].map((v) => +v.toFixed(1)) };
+    }).filter((l) => l.text && l.text.length < 80 && l.box[2] > 0 && l.box[3] > 0)),
+  }, null, 1));
 }
 if (next < events.length) throw new Error('events left over');
 fs.writeFileSync(path.join(OUT, 'events.json'), JSON.stringify({

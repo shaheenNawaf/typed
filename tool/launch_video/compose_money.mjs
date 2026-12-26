@@ -33,7 +33,8 @@ const { chromium } = require(process.env.APPDATA + '/npm/node_modules/playwright
 
 const BED = process.argv[2] || 'checked-off';
 const B = 'build/launch_video';
-const TAKE = `${B}/take-money`;
+const TAKE = process.env.TAKE_MONEY || `${B}/take-money`;     // overrides (refresh runbook): TAKE_MONEY, OUT_ROOT
+const OUT_ROOT = process.env.OUT_ROOT || 'docs/launch-video/renders/v2';
 const FPS = 30;
 const W = 1080, H = 1920;
 
@@ -525,7 +526,7 @@ fs.writeFileSync(`${out}/timeline.json`, JSON.stringify(timeline, null, 1));
 const mix = spawnSync('python', ['tool/launch_video/mix.py', `${out}/timeline.json`, `${out}/mix.wav`], { stdio: 'inherit' });
 if (mix.status !== 0) process.exit(1);
 
-const dest = `docs/launch-video/renders/v2/concept/typed-${NAME}${VOICE ? '' : '-novoice'}.mp4`;
+const dest = `${OUT_ROOT}/concept/typed-${NAME}${VOICE ? '' : '-novoice'}.mp4`;
 fs.mkdirSync(path.dirname(dest), { recursive: true });
 const enc = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', `${out}/frames/%05d.jpg`, '-i', `${out}/mix.wav`,
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', String(FPS),

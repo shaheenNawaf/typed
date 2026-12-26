@@ -25,6 +25,7 @@ import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/theme_controller.dart';
 import 'package:typed/utils/date_format.dart';
 import 'package:typed/utils/note_storage.dart';
+import 'package:typed/voice/llm_shaper.dart';
 import 'package:typed/voice/transcriber.dart';
 
 /// Words arrive like live recognition; the level meter moves while
@@ -120,10 +121,17 @@ Future<void> main() async {
   // ₱5,090 spent, Food 53% ₱2,711, ₱1,228 a day with 4 days to payday, and
   // the Food budget at 68%. Finance opens on Advanced, Month. Items have
   // generic names (no shop brands on screen).
-  final money = Uri.base.queryParameters['scene'] == 'money';
+  final money = const ['money', 'loopsay', 'looptype', 'loopllm']
+      .contains(Uri.base.queryParameters['scene']); // loopsay, looptype: the loops set's takes, same set-up
+  // ?scene=loopnote&raw=0|1: the loops set. One note, Groceries, open in the
+  // editor: raw=0 formatted (heading, bullets, checkbox, highlight), raw=1 the
+  // same lines as plain text with the markers typed out.
+  final loopNote = Uri.base.queryParameters['scene'] == 'loopnote';
+  final rawNote = Uri.base.queryParameters['raw'] == '1';
   SharedPreferences.setMockInitialValues({
     'onboarded_v1': true,
     'onboarding_flow_complete_v1': true,
+    'updates_seen_build_v1': 9999,
     'dock_swipe_hint_seen_v1': true,
     'dock_swipe_hint_first_v1': 0,
     'payday_card_seen_v1': 0,
@@ -132,13 +140,59 @@ Future<void> main() async {
     'cutoff_budget_v1': '{"amount":1000000,"currency":"PHP"}',
     'shell_state_v1': money
         ? '{"filter":"home","tab":"home","financeMode":"advanced","financePeriod":"month"}'
-        : '{"filter":"home","tab":"home"}',
+        : loopNote
+            ? '{"noteId":"groceries","showEditor":true,"filter":"home","tab":"home"}'
+            : '{"filter":"home","tab":"home"}',
     if (money)
       'budgets_v1':
           '[{"id":"b1","category":"Food","limit":400000,"currency":"PHP","period":"month"},'
               '{"id":"b2","category":"Transport","limit":100000,"currency":"PHP","period":"month"}]',
   });
+  List<Map<String, dynamic>> loopNoteDoc() => rawNote
+      ? [
+          for (final l in const [
+            '# Groceries',
+            '- eggs',
+            '- gatas',
+            '- pandesal',
+            '- kape',
+            'pandesal, sale today',
+            '# Bayarin',
+            '[ ] bayad Meralco',
+            '[x] load ni Mama',
+            '[ ] tuition, due Friday',
+          ])
+            {'insert': '$l\n'},
+        ]
+      : [
+          {'insert': 'Groceries'},
+          {'insert': '\n', 'attributes': {'header': 1}},
+          for (final it in const ['eggs', 'gatas', 'pandesal', 'kape']) ...[
+            {'insert': it},
+            {'insert': '\n', 'attributes': {'list': 'bullet'}},
+          ],
+          {'insert': 'pandesal, '},
+          {'insert': 'sale', 'attributes': {'background': 'highlight'}},
+          {'insert': ' today\n'},
+          {'insert': 'Bayarin'},
+          {'insert': '\n', 'attributes': {'header': 1}},
+          {'insert': 'bayad Meralco'},
+          {'insert': '\n', 'attributes': {'list': 'unchecked'}},
+          {'insert': 'load ni Mama'},
+          {'insert': '\n', 'attributes': {'list': 'checked'}},
+          {'insert': 'tuition, due Friday'},
+          {'insert': '\n', 'attributes': {'list': 'unchecked'}},
+        ];
   await NoteStorage().save([
+    if (loopNote)
+      Note(
+        id: 'groceries',
+        title: 'Groceries',
+        content: '',
+        doc: loopNoteDoc(),
+        tags: const [],
+        updatedAt: now.subtract(const Duration(minutes: 20)),
+      ),
     Note(
       id: 'today',
       title: 'Today',
@@ -212,6 +266,20 @@ Future<void> main() async {
   }).toJS;
   VoiceMemo.isSupported = () => true;
   VoiceMemo.createTranscriber = () => voice;
+  // ?scene=loopllm: the on-device model tier. The browser can't run the model,
+  // so this replays the shipped model's real output (voice-shaper-v3.gguf, the
+  // app's own prompt and grammar, greedy) for the scene's memo through the
+  // app's own draftFromModelJson. Never change a word of it.
+  if (Uri.base.queryParameters['scene'] == 'loopllm') {
+    VoiceMemo.refine = (transcript) async {
+      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      return draftFromModelJson(
+        '{"kind": "todo", "title": "To-do", "tasks": [{"text": "Buy cat food", "when": ""}, {"text": "Book the flight home", "when": "tonight"}, {"text": "Fix the leaking sink", "when": ""}], "note": ""}',
+        transcript,
+        now: now,
+      );
+    };
+  }
   _typedSay = ((JSString word) => voice.say(word.toDart)).toJS;
 
   await ThemeController.create();
