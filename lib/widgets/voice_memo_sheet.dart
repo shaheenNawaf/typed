@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 import '../utils/category_icon.dart';
+import '../utils/note_kind.dart' show kTransfer, nextMoneyType;
 import '../utils/task_dates.dart' show taskWhenMeta;
 import '../utils/task_icon.dart';
 import '../voice/spend_parser.dart';
@@ -105,6 +106,17 @@ class _SpendEdit {
       note = TextEditingController(text: s.note),
       category = s.category,
       type = s.type;
+
+  /// The category it had as an expense, for switching back.
+  String? _asExpense;
+
+  void switchType() {
+    if (type == 'expense') _asExpense = category;
+    type = nextMoneyType(type);
+    category = type == 'expense' && _asExpense != null
+        ? _asExpense!
+        : categoryForType(note.text, type);
+  }
 
   void dispose() {
     amount.dispose();
@@ -263,7 +275,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     final t = _transcript;
     if (t != _shapedFor) {
       _shapedFor = t;
-      _shaped = t.isEmpty ? null : shapeVoiceMemo(t);
+      _shaped = t.isEmpty ? null : shapeVoiceMemo(t, talking: true);
     }
     return _shaped;
   }
@@ -832,7 +844,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     }
 
     var at = 0;
-    for (final h in voiceHighlights(text)) {
+    for (final h in voiceHighlights(text, spends: _heardSoFar?.spends)) {
       add(at, h.start, c.fg, null);
       add(
         h.start,
@@ -1017,18 +1029,8 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
   }
 
   /// "Listening…", then "Got it: 1 task, 2 expenses" as things are heard.
-  String _heardSummary(int tasks, List<VoiceSpend> spends) {
-    String n(int count, String one, String many) =>
-        '$count ${count == 1 ? one : many}';
-    final income = spends.where((e) => e.type == 'income').length;
-    final spent = spends.length - income;
-    final parts = [
-      if (tasks > 0) n(tasks, 'task', 'tasks'),
-      if (spent > 0) n(spent, 'expense', 'expenses'),
-      if (income > 0) '$income income',
-    ];
-    return parts.isEmpty ? 'Listening…' : 'Got it: ${parts.join(', ')}';
-  }
+  String _heardSummary(int tasks, List<VoiceSpend> spends) =>
+      _gotIt(tasks, spends) ?? 'Listening…';
 
   String _spendTitle(VoiceSpend e) {
     final t = e.note.trim().isEmpty ? e.category : e.note.trim();
@@ -1043,7 +1045,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     final v = _wordsIn.value;
     final settled = _settled.clamp(0, text.length);
     return [
-      for (final h in voiceHighlights(text))
+      for (final h in voiceHighlights(text, spends: _heardSoFar?.spends))
         (
           h.start,
           h.end,
@@ -1592,26 +1594,13 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
             padding: const EdgeInsets.fromLTRB(12, 6, 2, 6),
             child: Row(
               children: [
-                Semantics(
-                  button: true,
-                  label: _spends[i].type == 'income'
-                      ? 'Income, tap for expense'
-                      : 'Expense, tap for income',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => setState(() {
-                      _touched = true;
-                      final e = _spends[i];
-                      e.type = e.type == 'income' ? 'expense' : 'income';
-                    }),
-                    child: _KindDot(
-                      icon: _spends[i].type == 'income'
-                          ? Icons.south_west_rounded
-                          : categoryIcon(_spends[i].category),
-                      tint: c.income,
-                    ),
-                  ),
+                _MoneyDot(
+                  type: _spends[i].type,
+                  category: _spends[i].category,
+                  onSwitch: () => setState(() {
+                    _touched = true;
+                    _spends[i].switchType();
+                  }),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1651,9 +1640,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                             children: [
                               Flexible(
                                 child: Text(
-                                  _spends[i].type == 'income'
-                                      ? '${_spends[i].category} · Income · Today'
-                                      : '${_spends[i].category} · Today',
+                                  _moneyMeta(
+                                    _spends[i].category,
+                                    _spends[i].type,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -1999,9 +1989,69 @@ class _KindDot extends StatelessWidget {
   );
 }
 
+/// The dot of a money card, which switches it between expense, income and
+/// transfer when the guess was wrong.
+class _MoneyDot extends StatelessWidget {
+  final String type;
+  final String category;
+  final VoidCallback onSwitch;
+
+  const _MoneyDot({
+    required this.type,
+    required this.category,
+    required this.onSwitch,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '${_typeName(type)}, tap for ${nextMoneyType(type)}',
+    excludeSemantics: true,
+    // Excluding the ink's semantics takes its tap with it.
+    onTap: onSwitch,
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onSwitch,
+      child: _KindDot(
+        icon: switch (type) {
+          'income' => Icons.south_west_rounded,
+          kTransfer => Icons.swap_horiz_rounded,
+          _ => categoryIcon(category),
+        },
+        tint: context.colors.income,
+      ),
+    ),
+  );
+}
+
+String _typeName(String type) => '${type[0].toUpperCase()}${type.substring(1)}';
+
+/// "Food · Today", "Salary · Income · Today", "Transfer · Today".
+String _moneyMeta(String category, String type) => [
+  category,
+  if (type != 'expense' && category.toLowerCase() != type) _typeName(type),
+  'Today',
+].join(' · ');
+
+/// "Got it: 1 task, 2 expenses, 1 income"; null when there is nothing yet.
+String? _gotIt(int tasks, List<VoiceSpend> spends) {
+  String n(int count, String one, String many) =>
+      '$count ${count == 1 ? one : many}';
+  int of(String type) => spends.where((e) => e.type == type).length;
+  final parts = [
+    if (tasks > 0) n(tasks, 'task', 'tasks'),
+    if (of('expense') case final x when x > 0) n(x, 'expense', 'expenses'),
+    if (of('income') case final x when x > 0) '$x income',
+    if (of(kTransfer) case final x when x > 0) n(x, 'transfer', 'transfers'),
+  ];
+  return parts.isEmpty ? null : 'Got it: ${parts.join(', ')}';
+}
+
 /// A card heard while listening: icon, what it is, when or what kind, and
 /// the amount for money.
 class _CardBody extends StatelessWidget {
+  /// Stands in for the plain [icon] dot when the card can be switched.
+  final Widget? dot;
   final IconData icon;
   final Color tint;
   final String title;
@@ -2009,6 +2059,7 @@ class _CardBody extends StatelessWidget {
   final String? trailing;
 
   const _CardBody({
+    this.dot,
     required this.icon,
     required this.tint,
     required this.title,
@@ -2021,7 +2072,7 @@ class _CardBody extends StatelessWidget {
     final c = context.colors;
     return Row(
       children: [
-        _KindDot(icon: icon, tint: tint),
+        dot ?? _KindDot(icon: icon, tint: tint),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

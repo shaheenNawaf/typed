@@ -83,7 +83,13 @@ TypedCapture guessCapture(String input, {DateTime? now}) {
 /// Empty when the line has no tasks but nothing is left out either.
 List<VoiceTask>? _split(VoiceDraft draft, String line, DateTime date) {
   SpokenWhen? lead;
-  for (final said in draft.other) {
+  // "spent 180 for grab then lunch": a few words after "then" are the next
+  // entry on its way, not something left out.
+  final coming =
+      draft.unfinished.isNotEmpty &&
+      draft.spends.isNotEmpty &&
+      draft.unfinished.split(' ').length <= 3;
+  for (final said in draft.other.take(draft.other.length - (coming ? 1 : 0))) {
     // "Tomorrow, I need to call mom": the day is the task's.
     final day = parseWhenOnly(said, date);
     if (day == null) return null;
@@ -134,7 +140,7 @@ final _contact = RegExp(
 );
 
 final _alreadyPaid = RegExp(
-  r'\b(?:spent|paid|bought|cost|got|received|earned|nagbayad|binayaran|bumili|binili)\b',
+  r'\b(?:spent|paid|bought|cost|got|received|earned|nagbayad|binayaran|bumili|binili|gumastos|nagastos|ginastos|nagpadala|natanggap|nakatanggap|binigyan|kinita|sumahod)\b',
   caseSensitive: false,
 );
 

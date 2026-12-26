@@ -38,6 +38,8 @@ IconData categoryIcon(String category) {
     case 'work':
     case 'income':
       return Icons.work_outlined;
+    case 'transfer':
+      return Icons.swap_horiz_rounded;
     case 'freelance':
     case 'freelancing':
       return Icons.laptop_outlined;

@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 import '../utils/finance_utils.dart';
+import '../utils/note_kind.dart';
 import '../utils/date_format.dart';
 import 'budget_sheet.dart';
 import 'land_glow.dart';
@@ -293,7 +294,7 @@ class _FinanceDashboardBodyState extends State<FinanceDashboardBody> {
       _RecentTransactionRow(
         flat: true,
         entry: e.$1,
-        isIncome: (e.$1.type ?? e.$2.type) == 'income',
+        type: e.$1.type ?? e.$2.type,
         currency:
             e.$1.currency ?? e.$2.currency ?? widget.summary.dominantCurrency,
         onTap: widget.onSelectEntry != null
@@ -683,8 +684,7 @@ class SimpleFinanceView extends StatelessWidget {
                     _RecentTransactionRow(
                       flat: true,
                       entry: recent[i].$1,
-                      isIncome:
-                          (recent[i].$1.type ?? recent[i].$2.type) == 'income',
+                      type: recent[i].$1.type ?? recent[i].$2.type,
                       currency:
                           recent[i].$1.currency ??
                           recent[i].$2.currency ??
@@ -2066,7 +2066,9 @@ Widget _swipeToDelete(
 
 class _RecentTransactionRow extends StatefulWidget {
   final MoneyEntry entry;
-  final bool isIncome;
+
+  /// "expense", "income" or [kTransfer].
+  final String type;
   final String currency;
   final VoidCallback? onTap;
 
@@ -2084,7 +2086,7 @@ class _RecentTransactionRow extends StatefulWidget {
 
   const _RecentTransactionRow({
     required this.entry,
-    required this.isIncome,
+    required this.type,
     required this.currency,
     this.onTap,
     this.noteTitle,
@@ -2106,8 +2108,13 @@ class _RecentTransactionRowState extends State<_RecentTransactionRow> {
     // Prototype: expense amounts are expense-red, income green (color is the
     // secondary cue; the −/+ sign is the primary one, 05-D1).
     // Outgoing money reads in ink; only income carries a colour, and the
-    // −/+ sign is the primary cue either way.
-    final amountColor = widget.isIncome ? c.income : c.fg;
+    // −/+ sign is the primary cue either way. A transfer is neither: no
+    // sign, and quiet.
+    final amountColor = switch (widget.type) {
+      'income' => c.income,
+      kTransfer => c.muted,
+      _ => c.fg,
+    };
     final description =
         widget.entry.note != null && widget.entry.note!.isNotEmpty
         ? widget.entry.note!
@@ -2217,7 +2224,7 @@ class _RecentTransactionRowState extends State<_RecentTransactionRow> {
                 TextSpan(
                   style: amountStyle,
                   children: [
-                    TextSpan(text: widget.isIncome ? '+' : '\u2212'),
+                    TextSpan(text: moneySign(widget.type)),
                     currencySpan(widget.currency, amountStyle),
                     ...splitCentsSpans(
                       formatMinor(widget.entry.amount, widget.currency),
@@ -2660,8 +2667,7 @@ class _LedgerColumnState extends State<_LedgerColumn> {
               _RecentTransactionRow(
                 flat: true,
                 entry: entries[i].$1,
-                isIncome:
-                    (entries[i].$1.type ?? entries[i].$2.type) == 'income',
+                type: entries[i].$1.type ?? entries[i].$2.type,
                 currency:
                     entries[i].$1.currency ??
                     entries[i].$2.currency ??
@@ -2995,7 +3001,7 @@ class FinanceWorkspace extends StatelessWidget {
       ..remove(summary.dominantCurrency);
     final othersList = others.toList()..sort();
     final expenseCount = summary.recentEntries
-        .where((e) => (e.$1.type ?? e.$2.type) != 'income')
+        .where((e) => (e.$1.type ?? e.$2.type) == 'expense')
         .length;
     final parts = <String>[
       if (expenseCount > 0)

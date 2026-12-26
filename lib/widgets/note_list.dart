@@ -1454,7 +1454,11 @@ class _NoteCardState extends State<_NoteCard> {
       final nets = <String, int>{};
       for (final e in amounts) {
         final code = e.currency ?? note.currency ?? 'PHP';
-        final signed = (e.type ?? note.type) == 'income' ? e.amount : -e.amount;
+        final signed = switch (e.type ?? note.type) {
+          'income' => e.amount,
+          kTransfer => 0,
+          _ => -e.amount,
+        };
         nets[code] = (nets[code] ?? 0) + signed;
       }
       final codes = nets.keys.toList()

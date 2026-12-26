@@ -53,6 +53,10 @@ class _TypeSheetState extends State<TypeSheet> {
   TypedCapture? _guess;
   CaptureKind? _picked;
 
+  /// Entries whose type was switched by hand, by their place in the line.
+  /// One lasts as long as that amount does.
+  final _switched = <int, VoiceSpend>{};
+
   CaptureKind? get _kind => _guess == null ? null : _picked ?? _guess!.kind;
 
   @override
@@ -74,6 +78,27 @@ class _TypeSheetState extends State<TypeSheet> {
       _for = text;
       _guess = text.isEmpty ? null : guessCapture(text);
       if (_guess == null || !_guess!.choices.contains(_picked)) _picked = null;
+      final now = _guess?.spends ?? const <VoiceSpend>[];
+      _switched.removeWhere(
+        (i, s) => i >= now.length || now[i].amount != s.amount,
+      );
+    });
+  }
+
+  /// The guessed money, with what was switched by hand. The words may have
+  /// grown since, so only the type is kept.
+  List<VoiceSpend> get _spends => [
+    for (final (i, s) in (_guess?.spends ?? const <VoiceSpend>[]).indexed)
+      _switched[i] == null || _switched[i]!.type == s.type
+          ? s
+          : s.switchedTo(_switched[i]!.type),
+  ];
+
+  void _switch(int i) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      final s = _spends[i];
+      _switched[i] = s.switchedTo(nextMoneyType(s.type));
     });
   }
 
@@ -86,9 +111,9 @@ class _TypeSheetState extends State<TypeSheet> {
       case CaptureKind.task:
         widget.onAddTasks(g.tasks, const []);
       case CaptureKind.money:
-        widget.onLogSpends(g.spends);
+        widget.onLogSpends(_spends);
       case CaptureKind.both:
-        widget.onAddTasks(g.besideMoney, g.spends);
+        widget.onAddTasks(g.besideMoney, _spends);
       case CaptureKind.note:
         widget.onSaveNote(_ctrl.text.trim());
     }
@@ -101,10 +126,10 @@ class _TypeSheetState extends State<TypeSheet> {
     CaptureKind.note || null => 'Save note',
   };
 
-  String _summary(int tasks, int spends) {
+  String _summary(int tasks, List<VoiceSpend> spends) {
     if (_kind == null) return 'New';
     if (_kind == CaptureKind.note) return 'Got it: 1 note';
-    return 'Got it: ${[if (tasks > 0) '$tasks ${tasks == 1 ? 'task' : 'tasks'}', if (spends > 0) '$spends ${spends == 1 ? 'expense' : 'expenses'}'].join(', ')}';
+    return _gotIt(tasks, spends) ?? 'New';
   }
 
   @override
@@ -118,7 +143,7 @@ class _TypeSheetState extends State<TypeSheet> {
       _ => const <VoiceTask>[],
     };
     final spends = kind == CaptureKind.money || kind == CaptureKind.both
-        ? g!.spends
+        ? _spends
         : const <VoiceSpend>[];
     // Spaced as the voice sheet's words; the field's default is wider.
     final style = TextStyle(
@@ -151,7 +176,7 @@ class _TypeSheetState extends State<TypeSheet> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
-                  _summary(tasks.length, spends.length),
+                  _summary(tasks.length, spends),
                   style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
                 ),
               ),
@@ -252,10 +277,21 @@ class _TypeSheetState extends State<TypeSheet> {
                                   key: ValueKey('typed-money-$i'),
                                   index: 0,
                                   child: _CardBody(
+                                    // Switching must not drop the keyboard.
+                                    dot: TextFieldTapRegion(
+                                      child: _MoneyDot(
+                                        type: spends[i].type,
+                                        category: spends[i].category,
+                                        onSwitch: () => _switch(i),
+                                      ),
+                                    ),
                                     icon: categoryIcon(spends[i].category),
                                     tint: c.income,
                                     title: _spendTitle(spends[i]),
-                                    subtitle: '${spends[i].category} · Today',
+                                    subtitle: _moneyMeta(
+                                      spends[i].category,
+                                      spends[i].type,
+                                    ),
                                     trailing:
                                         '${spends[i].type == 'income' ? '+' : ''}'
                                         '${widget.currencySymbol}${spends[i].amount}',

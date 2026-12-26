@@ -8,6 +8,7 @@ import '../theme/app_metrics.dart';
 import '../utils/date_format.dart';
 import '../utils/finance_utils.dart';
 import '../utils/id.dart';
+import '../utils/note_kind.dart';
 
 const List<String> kDefaultCategories = [
   'Food',
@@ -185,6 +186,18 @@ class _EntrySheetState extends State<EntrySheet> {
     super.dispose();
   }
 
+  /// A transfer files itself; "Transfer" does not stay on as the category
+  /// of an expense.
+  void _setType(String type) => setState(() {
+    _entryType = type;
+    final category = _categoryCtrl.text.trim();
+    if (type == kTransfer && category.isEmpty) {
+      _categoryCtrl.text = 'Transfer';
+    } else if (type != kTransfer && category == 'Transfer') {
+      _categoryCtrl.clear();
+    }
+  });
+
   MoneyEntry? _doSave() {
     final amount = parseAmountToMinor(
       _amountCtrl.text,
@@ -218,7 +231,7 @@ class _EntrySheetState extends State<EntrySheet> {
       });
     }
     final category = _categoryCtrl.text.trim().isEmpty
-        ? 'Uncategorized'
+        ? (_entryType == kTransfer ? 'Transfer' : 'Uncategorized')
         : _categoryCtrl.text.trim();
     final noteText = _noteCtrl.text.trim();
     final entry = MoneyEntry(
@@ -241,7 +254,8 @@ class _EntrySheetState extends State<EntrySheet> {
           : widget.entry?.lastGenerated,
     );
     widget.onSave(entry);
-    widget.onCategoryUsed?.call(category);
+    // "Transfer" is not something to budget for or pick as an expense.
+    if (category != 'Transfer') widget.onCategoryUsed?.call(category);
     return entry;
   }
 
@@ -505,7 +519,7 @@ class _EntrySheetState extends State<EntrySheet> {
             ),
             const SizedBox(height: 16),
 
-            // -- Expense / Income Toggle --
+            // -- Expense / Income / Transfer Toggle --
             if (_entryType != null)
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -514,14 +528,21 @@ class _EntrySheetState extends State<EntrySheet> {
                     label: 'Expense',
                     active: _entryType == 'expense',
                     activeColor: context.colors.destructive,
-                    onTap: () => setState(() => _entryType = 'expense'),
+                    onTap: () => _setType('expense'),
                   ),
                   const SizedBox(width: 8),
                   _TypeToggleChip(
                     label: 'Income',
                     active: _entryType == 'income',
                     activeColor: context.colors.income,
-                    onTap: () => setState(() => _entryType = 'income'),
+                    onTap: () => _setType('income'),
+                  ),
+                  const SizedBox(width: 8),
+                  _TypeToggleChip(
+                    label: 'Transfer',
+                    active: _entryType == kTransfer,
+                    activeColor: context.colors.fg,
+                    onTap: () => _setType(kTransfer),
                   ),
                 ],
               ),

@@ -13,6 +13,25 @@ import '../models/note.dart';
 bool isFinanceType(String? type) =>
     type == 'expense' || type == 'income';
 
+/// Money moved between the user's own places (a withdrawal, a deposit). Only
+/// an entry has this type, never a note. It is listed with the others but is
+/// neither spent nor earned, so no total, budget or per-day figure counts it.
+const kTransfer = 'transfer';
+
+/// The sign in front of an entry's amount: a transfer has none.
+String moneySign(String? type) => switch (type) {
+  'income' => '+',
+  kTransfer => '',
+  _ => '\u2212',
+};
+
+/// What tapping an entry's icon turns it into, before it is saved.
+String nextMoneyType(String type) => switch (type) {
+  'expense' => 'income',
+  'income' => kTransfer,
+  _ => 'expense',
+};
+
 /// True when [n] is a finance note, ignoring archive/trash state.
 bool isFinanceNote(Note n) => isFinanceType(n.type);
 

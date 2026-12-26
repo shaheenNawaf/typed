@@ -26,7 +26,8 @@ void main() {
       '180|250',
     );
     expect(marked('Lunch sa carinderia, 270', VoiceMark.money), '270');
-    expect(marked('meet at 10, 250 for the cake', VoiceMark.money), '');
+    // The 10 is a time; the 250 is saved, so it lights up.
+    expect(marked('meet at 10, 250 for the cake', VoiceMark.money), '250');
   });
 
   test('clock times and counts are not money', () {

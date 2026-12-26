@@ -1312,7 +1312,11 @@ class _EditorState extends State<Editor> {
     final effectiveCurrency = e.currency ?? note.currency;
     final effectiveType = e.type ?? note.type;
     final c = context.colors;
-    final income = effectiveType == 'income';
+    final amountColor = switch (effectiveType) {
+      'income' => c.income,
+      kTransfer => c.muted,
+      _ => c.expense,
+    };
 
     // Tap edits, swipe left deletes (with Undo): no pencil or × per row,
     // the same gestures as task rows (VISUAL-IDENTITY.md, "Rows").
@@ -1383,11 +1387,11 @@ class _EditorState extends State<Editor> {
                         children: [
                           // Sign is the primary cue, colour secondary (05-D1 a11y).
                           TextSpan(
-                            text: income ? '+' : '\u2212',
+                            text: moneySign(effectiveType),
                             style: TextStyle(
                               fontSize: AppType.t15,
                               fontWeight: FontWeight.w600,
-                              color: income ? c.income : c.expense,
+                              color: amountColor,
                             ),
                           ),
                           ...moneySpansSplit(
@@ -1396,7 +1400,7 @@ class _EditorState extends State<Editor> {
                             TextStyle(
                               fontSize: AppType.t15,
                               fontWeight: FontWeight.w600,
-                              color: income ? c.income : c.expense,
+                              color: amountColor,
                             ),
                           ),
                         ],

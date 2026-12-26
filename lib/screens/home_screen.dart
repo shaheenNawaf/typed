@@ -1033,6 +1033,10 @@ class _HomeScreenState extends State<HomeScreen>
       _showSnackBar('$amount logged');
       return;
     }
+    if (entry.type == kTransfer) {
+      _showSnackBar('Transfer logged · $amount');
+      return;
+    }
     final isIncome = (entry.type ?? note.type) == 'income';
     final total = formatMinorAmount(isIncome ? earned : spent, dominant);
     final month = monthName(entry.date.month);
@@ -1334,6 +1338,12 @@ class _HomeScreenState extends State<HomeScreen>
           continue;
         }
         final effectiveType = e.type ?? n.type;
+        // Listed with the rest, in none of the totals.
+        if (effectiveType == kTransfer && inPeriod) {
+          allEntries.add((e, n));
+          entriesByNote.putIfAbsent(n.id, () => []).add(e);
+          noteIdsInPeriod.add(n.id);
+        }
         if (effectiveType != 'income' && effectiveType != 'expense') continue;
 
         if (inPeriod) {
@@ -1415,7 +1425,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!isVisibleFinanceNote(n)) continue;
       for (final e in n.amounts) {
         final t = e.type ?? n.type;
-        if (t == 'income' || t == 'expense') return true;
+        if (t == 'income' || t == 'expense' || t == kTransfer) return true;
       }
     }
     return false;
@@ -2355,7 +2365,8 @@ class _HomeScreenState extends State<HomeScreen>
         type: sp.type,
         currency: currency != note.currency ? currency : null,
       ));
-      _onCategoryUsed(sp.category);
+      // "Transfer" is not something to budget for or pick as an expense.
+      if (sp.type != kTransfer) _onCategoryUsed(sp.category);
     }
     if (added.isEmpty) return null;
     if (glow) Landed.mark(added.map((e) => e.id));
@@ -2366,7 +2377,8 @@ class _HomeScreenState extends State<HomeScreen>
     });
     _persistNow();
     HapticFeedback.lightImpact();
-    final total = added.fold<int>(
+    final counted = added.where((e) => e.type != kTransfer);
+    final total = (counted.isEmpty ? added : counted).fold<int>(
       0,
       (sum, e) => sum + (e.type == 'income' ? -e.amount : e.amount),
     );
@@ -2375,7 +2387,11 @@ class _HomeScreenState extends State<HomeScreen>
       currency,
     );
     final label = added.length == 1
-        ? '${added.first.type == 'income' ? 'Income' : 'Expense'} logged · '
+        ? '${switch (added.first.type) {
+            'income' => 'Income',
+            kTransfer => 'Transfer',
+            _ => 'Expense',
+          }} logged · '
             '$amount'
         : '${added.length} entries logged · $amount';
     void undo() {
