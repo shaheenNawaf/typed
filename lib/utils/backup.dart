@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:share_plus/share_plus.dart' show XFile;
+import '../habits/habit_book.dart';
 import '../models/budget.dart';
 import '../models/note.dart';
 import 'finance_utils.dart';
@@ -25,13 +26,17 @@ class BackupBundle {
   /// Empty for v1 backup files, which only knew about notes.
   final List<Budget> budgets;
 
-  const BackupBundle(this.notes, [this.budgets = const []]);
+  /// Null for files from before habits.
+  final HabitBook? habits;
+
+  const BackupBundle(this.notes, [this.budgets = const [], this.habits]);
 }
 
 class Backup {
   static Future<XFile> exportToFile(
     List<Note> notes, [
     List<Budget> budgets = const [],
+    HabitBook? habits,
   ]) async {
     final ts = DateTime.now()
         .toIso8601String()
@@ -45,6 +50,7 @@ class Backup {
       // resurrect content the user already threw away.
       'notes': notes.where((n) => !n.isDeleted).map((n) => n.toJson()).toList(),
       'budgets': budgets.map((b) => b.toJson()).toList(),
+      if (habits != null) 'habits': habits.toJson(),
     });
     return XFile.fromData(
       Uint8List.fromList(utf8.encode(raw)),
@@ -64,14 +70,19 @@ class Backup {
     final list = data is Map<String, dynamic>
         ? (data['notes'] as List? ?? const [])
         : (data as List);
-    final notes =
-        list.map((e) => Note.fromJson(e as Map<String, dynamic>)).toList();
+    final notes = list
+        .map((e) => Note.fromJson(e as Map<String, dynamic>))
+        .toList();
     final budgets = data is Map<String, dynamic>
         ? (data['budgets'] as List? ?? const [])
-            .map((e) => Budget.fromJson(e as Map<String, dynamic>))
-            .toList()
+              .map((e) => Budget.fromJson(e as Map<String, dynamic>))
+              .toList()
         : const <Budget>[];
-    return BackupBundle(notes, budgets);
+    final habitsJson = data is Map<String, dynamic> ? data['habits'] : null;
+    final habits = habitsJson is Map
+        ? HabitBook.fromJson(habitsJson.cast<String, dynamic>())
+        : null;
+    return BackupBundle(notes, budgets, habits);
   }
 
   static Future<XFile> exportFinanceCsv(List<Note> notes) async {
@@ -96,8 +107,10 @@ class Backup {
         final pm = entry.paymentMethod ?? '';
         final cur = entry.currency ?? note.currency ?? '';
         final currencyCode = cur.isEmpty ? null : cur;
-        final amount = minorToMajor(entry.amount, currencyCode)
-            .toStringAsFixed(currencyDecimals(currencyCode));
+        final amount = minorToMajor(
+          entry.amount,
+          currencyCode,
+        ).toStringAsFixed(currencyDecimals(currencyCode));
         // Effective type falls back to the note's type when the entry has none.
         final type = entry.type ?? note.type;
         line(
