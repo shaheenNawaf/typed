@@ -220,6 +220,7 @@ abstract final class TrackdImport {
     book.goals
       ..removeWhere((g) => goalIds.contains(g.id))
       ..addAll(parsed.goals);
+    book.giveColors();
     parsed.dayNotes.forEach((day, text) {
       book.dayNotes.putIfAbsent(day, () => text);
     });

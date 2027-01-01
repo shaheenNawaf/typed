@@ -276,17 +276,33 @@ Future<void> main() async {
       ..setNote(read, t - 4, 'On the train home.')
       ..goals.add(Goal(
         id: 'demo-goal',
-        title: 'Read 24 books this year',
+        title: 'Read 24 books',
+        verb: 'Read',
+        unit: 'books',
+        color: 'teal',
         horizon: TimeHorizon.yearly,
         targetValue: 24,
         currentValue: 15,
-        habitId: read.id,
         createdAt: epochDayOf(DateTime(today.year)),
-      ));
+      ))
+      ..answerCheck(read, t - 26, 3)
+      ..answerCheck(read, t - 12, 5);
     habit('Drink water', 20, {5, 6}, target: 8).days[t] =
         const HabitDay(amount: 3);
-    habit('Stretch for 5 minutes', 10, {2}, cue: 'on waking').days[t] =
-        const HabitDay();
+    final stretch =
+        habit('Stretch for 5 minutes', 10, {2}, cue: 'on waking');
+    stretch.days[t] = const HabitDay();
+    book.goals.add(Goal(
+      id: 'demo-goal-2',
+      title: 'Stretch 30 days',
+      verb: 'Stretch',
+      unit: 'days',
+      targetValue: 30,
+      currentValue: 10,
+      habitId: stretch.id,
+      createdAt: t - 10,
+      due: t + 20,
+    ));
     book.create(
       name: 'Gym',
       frequency: HabitFrequency.xPerWeek,
@@ -294,6 +310,20 @@ Future<void> main() async {
     ).days.addAll({
       for (final d in const [2, 4, 7, 9, 11]) t - d: const HabitDay(),
     });
+    // ?week=full: the days to Sunday as well, and tasks done on them, for
+    // Monday's look back (then typedClock(3, 9, 0)).
+    if (Uri.base.queryParameters['week'] == 'full') {
+      for (final h in book.habits.where((h) => !h.isWeekly)) {
+        for (var d = 0; d < 3; d++) {
+          h.days[t + d] = HabitDay(amount: h.goal);
+        }
+      }
+      const done = [2, 3, 1, 4, 2, 2, 0];
+      await (await SharedPreferences.getInstance()).setString(
+        'done_log_v1',
+        '{${[for (var i = 0; i < 7; i++) '"${t - 4 + i}":${done[i]}'].join(',')}}',
+      );
+    }
     await HabitStorage().save(book);
   }
 

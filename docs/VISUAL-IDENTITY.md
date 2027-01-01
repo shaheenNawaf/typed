@@ -68,6 +68,21 @@ phones.
 
 Done state = accent fill (not ink). One accent per screen does the talking.
 
+**Habit and goal colours.** Five, to tell them apart, in the order they are handed out
+(`lib/habits/habit_hue.dart`). Buttons, pills and ticks stay accent.
+
+| Colour | Dark, light end to deep | Light, light end to deep |
+|---|---|---|
+| violet | `#B79CFF` to `#6C5CF2` | `#9C86FF` to `#5B4BE0` |
+| tomato | `#FF8F6E` to `#F4623E` | `#FF8A68` to `#E4532F` |
+| sky | `#A9E4FF` to `#56B4F5` | `#74C6FA` to `#2E93DC` |
+| lime | `#E2F7A4` to `#B4DC5A` | `#C2E45C` to `#8FBF22` |
+| teal | `#6FC7B4` to `#2C8F7F` | `#4FB3A0` to `#1E7A6C` |
+
+A block is always lit from the top, never one flat shade, and always has an icon or a name
+beside it. Goal rings are one thin stroke (5 px on 44) running deep to bright, on a neutral
+grey track in dark.
+
 ## 5. Motion
 
 Springs are Material 3 Expressive tokens: a damping ratio and a stiffness, not a
@@ -117,8 +132,8 @@ delete), but the same feel.
 time range, title in t22 / 600, Done (accent) and Tomorrow (outline). Finishing it glows
 the next task in. The countdown appears only here.
 
-**Sections.** Anytime, Morning, Afternoon, Evening labels (`AppType.label`) with an icon and a count
-chip. They never need a tap: no chevrons, no folding.
+**Sections.** Anytime, Morning, Afternoon, Evening labels (`AppType.label`) with a count chip and no
+icon: the word says it. They never need a tap: no chevrons, no folding.
 
 **Now line.** An accent pill "10:20" on the spine with "Free until 2:00 PM" (t13.5) and
 a hairline. Money spent by voice sits under it as a green dot.

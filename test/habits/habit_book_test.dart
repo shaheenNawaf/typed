@@ -153,7 +153,7 @@ void main() {
           title: '2 days',
           targetValue: 2,
           habitId: h.id,
-          createdAt: today,
+          createdAt: today - 1,
         ),
       );
       book.toggle(h, today);

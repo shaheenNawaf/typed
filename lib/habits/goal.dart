@@ -35,8 +35,8 @@ class Milestone {
 }
 
 /// A goal with a pace: how long is left and whether you're ahead or behind
-/// the even line from start to due date. A linked habit moves a metric goal
-/// by one each day it becomes done.
+/// the even line from start to due date. A linked habit adds [step] each day
+/// it becomes done; any other metric goal is added to by hand, [step] a tap.
 class Goal {
   final String id;
   String title;
@@ -49,7 +49,21 @@ class Goal {
   int sortOrder;
   String? habitId;
 
-  /// Epoch day the goal began; with [horizon] it sets the due date.
+  /// What the goal is made of: "Read" 24 "books". Empty for one that came
+  /// from Trackd, which has only its [title].
+  String verb;
+  String unit;
+
+  /// How much one done day, or one tap on +, adds.
+  int step;
+
+  /// Epoch day it is due; null leaves it to [horizon], as in Trackd.
+  int? due;
+
+  /// A [HabitHue] name. A linked goal wears its habit's instead.
+  String color;
+
+  /// Epoch day the goal began; the pace line starts here.
   int createdAt;
   final List<Milestone> milestones;
 
@@ -64,6 +78,11 @@ class Goal {
     this.isCompleted = false,
     this.sortOrder = 0,
     this.habitId,
+    this.verb = '',
+    this.unit = '',
+    this.step = 1,
+    this.due,
+    this.color = '',
     required this.createdAt,
     List<Milestone>? milestones,
   }) : milestones = milestones ?? [];
@@ -75,6 +94,7 @@ class Goal {
   /// A quarter goal ends with its calendar quarter, a year goal on Dec 31,
   /// and multi-year goals that many years after the goal began.
   DateTime get dueDate {
+    if (due case final day?) return dateOfEpochDay(day);
     final start = dateOfEpochDay(createdAt);
     return switch (horizon) {
       TimeHorizon.quarterly => DateTime(
@@ -104,10 +124,15 @@ class Goal {
     return currentValue - targetValue * elapsed / total;
   }
 
-  /// A linked habit's day became done (+1) or stopped being done (-1).
-  void moveBy(int delta) {
+  /// A linked habit's day became done (+1) or stopped being done (-1), or +
+  /// was tapped.
+  void moveBy(int times) {
     if (tracking != GoalTracking.metric) return;
-    currentValue = currentValue + delta < 0 ? 0 : currentValue + delta;
+    setCurrent(currentValue + times * step);
+  }
+
+  void setCurrent(double value) {
+    currentValue = value < 0 ? 0 : value;
     isCompleted = targetValue > 0 && currentValue >= targetValue;
   }
 
@@ -122,6 +147,11 @@ class Goal {
     if (isCompleted) 'isCompleted': true,
     'sortOrder': sortOrder,
     if (habitId != null) 'habitId': habitId,
+    if (verb.isNotEmpty) 'verb': verb,
+    if (unit.isNotEmpty) 'unit': unit,
+    if (step != 1) 'step': step,
+    if (due != null) 'due': due,
+    if (color.isNotEmpty) 'color': color,
     'createdAt': createdAt,
     if (milestones.isNotEmpty)
       'milestones': [for (final m in milestones) m.toJson()],
@@ -147,6 +177,11 @@ class Goal {
     isCompleted: json['isCompleted'] as bool? ?? false,
     sortOrder: json['sortOrder'] as int? ?? 0,
     habitId: json['habitId'] as String?,
+    verb: json['verb'] as String? ?? '',
+    unit: json['unit'] as String? ?? '',
+    step: json['step'] as int? ?? 1,
+    due: json['due'] as int?,
+    color: json['color'] as String? ?? '',
     createdAt: json['createdAt'] as int? ?? todayEpochDay(),
     milestones: [
       for (final m in json['milestones'] as List? ?? const [])

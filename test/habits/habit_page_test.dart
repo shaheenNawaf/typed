@@ -207,7 +207,7 @@ void main() {
       expect(find.text('80%'), findsOneWidget);
       expect(
         find.text(
-          '15 of 24 · 8 behind pace · 20 days left',
+          '15 of 24 · 8 behind · 20 days left',
           findRichText: true,
         ),
         findsOneWidget,

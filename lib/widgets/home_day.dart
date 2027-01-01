@@ -485,10 +485,10 @@ class HomeDoneItem {
 }
 
 const _sections = [
-  (TodayGroup.anyTime, 'Anytime', Icons.all_inclusive_rounded),
-  (TodayGroup.morning, 'Morning', Icons.wb_twilight_rounded),
-  (TodayGroup.afternoon, 'Afternoon', Icons.wb_sunny_outlined),
-  (TodayGroup.evening, 'Evening', Icons.nights_stay_outlined),
+  (TodayGroup.anyTime, 'Anytime'),
+  (TodayGroup.morning, 'Morning'),
+  (TodayGroup.afternoon, 'Afternoon'),
+  (TodayGroup.evening, 'Evening'),
 ];
 
 TodayGroup _sectionOf(TodayItem i) =>
@@ -685,7 +685,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
         _lingering.isNotEmpty;
 
     if (next != null) {
-      children.add(_label(context, 'Up next', Icons.bolt_rounded, null));
+      children.add(_label(context, 'Up next', null));
       children.add(
         _UpNextCard(
           item: next,
@@ -697,7 +697,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
       );
     }
 
-    for (final (group, label, icon) in _sections) {
+    for (final (group, label) in _sections) {
       final open = all
           .where((i) => _sectionOf(i) == group && i.key != next?.key)
           .toList();
@@ -729,7 +729,6 @@ class _HomeTimelineState extends State<HomeTimeline> {
         _label(
           context,
           label,
-          icon,
           open.length + habitRows.where((h) => !h.isDoneOn(today)).length,
         ),
       );
@@ -880,7 +879,6 @@ class _HomeTimelineState extends State<HomeTimeline> {
   Widget _label(
     BuildContext context,
     String text,
-    IconData icon,
     int? n,
   ) {
     final c = context.colors;
@@ -888,11 +886,13 @@ class _HomeTimelineState extends State<HomeTimeline> {
       padding: const EdgeInsets.fromLTRB(4, 20, 4, 6),
       child: Row(
         children: [
-          Icon(icon, size: 15, color: c.muted),
-          const SizedBox(width: 6),
-          Text(
-            text,
-            style: AppType.label(c.fg),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.label(c.fg),
+            ),
           ),
           // At 0 it says Done, for the moment before the section leaves.
           if (n != null) ...[const SizedBox(width: 6), _CountChip(n: n)],

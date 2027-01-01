@@ -273,14 +273,18 @@ void main() {
         updatedAt: lastWeek,
       ),
     ]);
-    expect(find.textContaining('Last week ·'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget); // no task count kept yet
-    expect(find.text('voice memo'), findsOneWidget);
-    expect(find.text('Nothing spent last week.'), findsOneWidget);
+    expect(find.text('Last week'), findsOneWidget);
+    expect(
+      find.textContaining('Wednesday was', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('2 notes', findRichText: true), findsOneWidget);
+    // Nothing spent and no habits: no cards for them, so nothing to swipe.
+    expect(find.byType(PageView), findsNothing);
 
-    await tester.tap(find.text('Hide'));
+    await tester.tap(find.byTooltip('Hide until next week'));
     await tester.pump();
-    expect(find.textContaining('Last week ·'), findsNothing);
+    expect(find.text('Last week'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('recap_hidden_v1'), isNotNull);
   });

@@ -3,6 +3,7 @@ import 'automaticity_math.dart';
 import 'goal.dart';
 import 'habit.dart';
 import 'habit_dates.dart';
+import 'habit_hue.dart';
 import 'recovery_math.dart';
 import 'streak_math.dart';
 
@@ -23,7 +24,9 @@ class HabitBook {
     Map<int, String>? dayNotes,
   }) : habits = habits ?? [],
        goals = goals ?? [],
-       dayNotes = dayNotes ?? {};
+       dayNotes = dayNotes ?? {} {
+    giveColors();
+  }
 
   /// Habits shown everywhere: not archived, not deleted, in sort order.
   List<Habit> get active =>
@@ -41,12 +44,49 @@ class HabitBook {
     return null;
   }
 
+  // ── Colours ─────────────────────────────────────────────────────────
+
+  /// Every habit, and every goal counted by hand, keeps one of the five
+  /// colours. Ones without (from before colours, or Trackd's own hex) get
+  /// the least used.
+  void giveColors() {
+    final ordered = [...habits]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    for (final h in ordered) {
+      if (HabitHue.byName(h.color) == null) h.color = nextColor.name;
+    }
+    for (final g in goals) {
+      if (g.habitId == null && HabitHue.byName(g.color) == null) {
+        g.color = nextColor.name;
+      }
+    }
+  }
+
+  HabitHue get nextColor => HabitHue.next([
+    for (final h in habits)
+      if (!h.isDeleted) h.color,
+    for (final g in goals)
+      if (g.habitId == null) g.color,
+  ]);
+
+  HabitHue hueOf(Habit habit) =>
+      HabitHue.byName(habit.color) ?? HabitHue.violet;
+
+  /// A goal a habit moves has that habit's colour.
+  HabitHue hueOfGoal(Goal goal) {
+    final habit = goal.habitId == null ? null : byId(goal.habitId!);
+    return habit == null
+        ? HabitHue.byName(goal.color) ?? HabitHue.violet
+        : hueOf(habit);
+  }
+
   // ── Habits ──────────────────────────────────────────────────────────
 
   Habit add(Habit habit) {
     habit.sortOrder = habits.isEmpty
         ? 0
         : habits.map((h) => h.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
+    if (HabitHue.byName(habit.color) == null) habit.color = nextColor.name;
     habits.add(habit);
     return habit;
   }
@@ -124,7 +164,9 @@ class HabitBook {
         .toSet();
     if (stale.isEmpty) return 0;
     for (final g in goals) {
-      if (stale.contains(g.habitId)) g.habitId = null;
+      if (!stale.contains(g.habitId)) continue;
+      g.color = hueOfGoal(g).name;
+      g.habitId = null;
     }
     habits.removeWhere((h) => stale.contains(h.id));
     return stale.length;
@@ -137,10 +179,13 @@ class HabitBook {
     if (epochDay < habit.createdAt) habit.createdAt = epochDay;
   }
 
-  void _moveLinkedGoals(String habitId, bool wasDone, bool nowDone) {
+  /// Days from before a goal began are history, not progress.
+  void _moveLinkedGoals(Habit habit, int epochDay, bool wasDone, bool nowDone) {
     if (wasDone == nowDone) return;
     for (final g in goals) {
-      if (g.habitId == habitId) g.moveBy(nowDone ? 1 : -1);
+      if (g.habitId == habit.id && epochDay >= g.createdAt) {
+        g.moveBy(nowDone ? 1 : -1);
+      }
     }
   }
 
@@ -150,7 +195,12 @@ class HabitBook {
     } else {
       habit.days[epochDay] = day;
     }
-    _moveLinkedGoals(habit.id, wasDone, day?.isDone(habit.goal) ?? false);
+    _moveLinkedGoals(
+      habit,
+      epochDay,
+      wasDone,
+      day?.isDone(habit.goal) ?? false,
+    );
   }
 
   /// Done ↔ not done for one day. Counted habits go straight to their target;
@@ -267,6 +317,32 @@ class HabitBook {
       dayNotes[epochDay] = t;
     }
   }
+
+  // ── Goals ───────────────────────────────────────────────────────────
+
+  Goal addGoal(Goal goal) {
+    goal.sortOrder = goals.isEmpty
+        ? 0
+        : goals.map((g) => g.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
+    if (goal.habitId == null && HabitHue.byName(goal.color) == null) {
+      goal.color = nextColor.name;
+    }
+    // Done already today: today counts.
+    final habit = goal.habitId == null ? null : byId(goal.habitId!);
+    if (habit != null && habit.isDoneOn(goal.createdAt)) goal.moveBy(1);
+    goals.add(goal);
+    return goal;
+  }
+
+  /// In order, the ones reached last.
+  List<Goal> get shownGoals =>
+      [...goals]..sort(
+        (a, b) => a.isCompleted == b.isCompleted
+            ? a.sortOrder.compareTo(b.sortOrder)
+            : a.isCompleted
+            ? 1
+            : -1,
+      );
 
   // ── Across habits ───────────────────────────────────────────────────
 

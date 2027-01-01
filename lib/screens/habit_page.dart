@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../habits/automaticity_math.dart';
-import '../habits/goal.dart';
 import '../habits/habit.dart';
 import '../habits/habit_book.dart';
 import '../habits/habit_dates.dart';
@@ -14,8 +12,10 @@ import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 import '../utils/date_format.dart';
+import '../widgets/day_grid.dart';
+import '../widgets/goal_card.dart';
 import '../widgets/habits_card.dart' show HabitRing;
-import '../widgets/home_day.dart' show PaceRing;
+import '../widgets/page_back.dart';
 
 /// One habit: its plan, today, how it is going, and every day of it. Any
 /// past day can be put right from the map.
@@ -213,7 +213,11 @@ class _HabitPageState extends State<HabitPage> {
                     _Label(goals.length == 1 ? 'Moves a goal' : 'Moves goals'),
                     for (final g in goals) ...[
                       const SizedBox(height: 10),
-                      _GoalPanel(goal: g, today: today),
+                      GoalCard(
+                        goal: g,
+                        hue: widget.book.hueOfGoal(g),
+                        today: today,
+                      ),
                     ],
                   ],
                 ],
@@ -231,31 +235,7 @@ class _HabitPageState extends State<HabitPage> {
       height: 56,
       child: Row(
         children: [
-          Semantics(
-            button: true,
-            label: 'Back to ${widget.from}',
-            excludeSemantics: true,
-            onTap: () => Navigator.of(context).pop(),
-            child: InkWell(
-              onTap: () => Navigator.of(context).pop(),
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.chevron_left_rounded, size: 24, color: c.muted),
-                    const SizedBox(width: 2),
-                    Text(
-                      widget.from,
-                      style: TextStyle(fontSize: AppType.t15, color: c.muted),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          PageBack(to: widget.from),
           const Spacer(),
           IconButton(
             tooltip: 'Edit habit',
@@ -789,16 +769,12 @@ class _DayMap extends StatelessWidget {
     required this.onDay,
   });
 
-  static const _gap = 3.0;
-
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final began = WeekStart.ofEpoch(habit.createdAt);
-    final young = today < began + 13 * 7;
-    final weeks = young ? 13 : 26;
-    final start = young ? began : WeekStart.ofEpoch(today) - (weeks - 1) * 7;
-    final marks = dayMarks(habit, start, weeks * 7, today);
+    final young = DayGrid.isYoung(habit.createdAt, today);
+    final (start, count) = DayGrid.span(habit.createdAt, today);
+    final marks = dayMarks(habit, start, count, today);
 
     Color? fill(HabitMark m) => switch (m) {
       HabitMark.done => c.accent,
@@ -814,20 +790,6 @@ class _DayMap extends StatelessWidget {
       HabitMark.rest => 'nothing due',
       HabitMark.open || HabitMark.future => 'open',
     };
-
-    // A month is named over the week its 1st falls in; the first column
-    // takes its own month when there is room before the next.
-    final months = <int, String>{};
-    for (var w = 0; w < weeks; w++) {
-      final last = dateOfEpochDay(start + w * 7 + 6);
-      if (last.day <= 7) months[w] = _shortMonth(last);
-    }
-    final room = young ? 2 : 3;
-    if (!months.keys.any((w) => w < room)) {
-      months[0] = _shortMonth(dateOfEpochDay(start));
-    }
-    // Nor one that would run off the right edge.
-    months.removeWhere((w, _) => w > weeks - (young ? 1 : 2));
 
     final present = {
       for (final (i, m) in marks.indexed)
@@ -851,56 +813,17 @@ class _DayMap extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, box) {
-            final cell = (box.maxWidth - _gap * (weeks - 1)) / weeks;
-            final height = math.min(22.0, math.max(cell, 14.0));
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ExcludeSemantics(
-                  child: SizedBox(
-                    height: 16,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (final e in months.entries)
-                          Positioned(
-                            left: e.key * (cell + _gap),
-                            child: Text(
-                              e.value,
-                              textScaler: TextScaler.noScaling,
-                              style: TextStyle(
-                                fontSize: AppType.t12,
-                                height: 1.2,
-                                color: c.muted,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                for (var row = 0; row < 7; row++)
-                  Row(
-                    children: [
-                      for (var w = 0; w < weeks; w++)
-                        _cell(
-                          context,
-                          day: start + w * 7 + row,
-                          mark: marks[w * 7 + row],
-                          width: cell + (w < weeks - 1 ? _gap : 0),
-                          height: height + _gap,
-                          right: w < weeks - 1 ? _gap : 0,
-                          fill: fill,
-                          words: words,
-                        ),
-                    ],
-                  ),
-              ],
-            );
-          },
+        DayGrid(
+          began: habit.createdAt,
+          today: today,
+          cell: (context, day, radius) => _cell(
+            context,
+            day: day,
+            mark: marks[day - start],
+            radius: radius,
+            fill: fill,
+            words: words,
+          ),
         ),
         const SizedBox(height: 10),
         ExcludeSemantics(
@@ -943,32 +866,26 @@ class _DayMap extends StatelessWidget {
     BuildContext context, {
     required int day,
     required HabitMark mark,
-    required double width,
-    required double height,
-    required double right,
+    required double radius,
     required Color? Function(HabitMark) fill,
     required String Function(HabitMark) words,
   }) {
     final c = context.colors;
-    final box = SizedBox(
-      width: width,
-      height: height,
-      child: Padding(
-        padding: EdgeInsets.only(right: right, bottom: _gap),
-        child: AnimatedContainer(
-          duration: AppMotion.duration(context, AppMotion.effectsDuration),
-          curve: AppMotion.effects,
-          decoration: BoxDecoration(
-            color: day < habit.createdAt && mark != HabitMark.done
-                ? null
-                : fill(mark),
-            borderRadius: BorderRadius.circular(width < 20 ? 3 : 5),
-            border: day == today
-                ? Border.all(color: c.accent, width: 2)
-                : mark == HabitMark.future
-                ? Border.all(color: c.border.withValues(alpha: 0.7))
-                : null,
-          ),
+    final box = Padding(
+      padding: DayGrid.inset(habit.createdAt, today, day),
+      child: AnimatedContainer(
+        duration: AppMotion.duration(context, AppMotion.effectsDuration),
+        curve: AppMotion.effects,
+        decoration: BoxDecoration(
+          color: day < habit.createdAt && mark != HabitMark.done
+              ? null
+              : fill(mark),
+          borderRadius: BorderRadius.circular(radius),
+          border: day == today
+              ? Border.all(color: c.accent, width: 2)
+              : mark == HabitMark.future
+              ? Border.all(color: c.border.withValues(alpha: 0.7))
+              : null,
         ),
       ),
     );
@@ -1036,74 +953,6 @@ class _NoteRow extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GoalPanel extends StatelessWidget {
-  final Goal goal;
-  final int today;
-
-  const _GoalPanel({required this.goal, required this.today});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final w = goalWords(goal, today);
-    final steps = goal.milestones;
-    final progress = goal.tracking == GoalTracking.metric || steps.isEmpty
-        ? goal.progress
-        : steps.where((m) => m.isDone).length / steps.length;
-    return MergeSemantics(
-      child: _Panel(
-        child: Row(
-          children: [
-            PaceRing(
-              progress: progress,
-              color: c.income,
-              track: c.border,
-              size: 40,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    goal.title,
-                    style: TextStyle(
-                      fontSize: AppType.t15,
-                      fontWeight: FontWeight.w500,
-                      color: c.fg,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: w.amount),
-                        if (w.pace.isNotEmpty) ...[
-                          const TextSpan(text: ' · '),
-                          TextSpan(
-                            text: w.pace,
-                            style: w.late ? TextStyle(color: c.warning) : null,
-                          ),
-                        ],
-                        if (w.left.isNotEmpty) TextSpan(text: ' · ${w.left}'),
-                      ],
-                    ),
-                    style: TextStyle(
-                      fontSize: AppType.t12,
-                      color: c.muted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

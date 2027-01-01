@@ -239,66 +239,28 @@ class _HabitSheetState extends State<HabitSheet> {
     String hint,
     TextStyle style,
   ) {
-    final c = context.colors;
     if (_editing == s) {
-      return WidgetSpan(
-        alignment: PlaceholderAlignment.baseline,
-        baseline: TextBaseline.alphabetic,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: math.min(MediaQuery.sizeOf(context).width, 640) - 48,
-          ),
-          child: IntrinsicWidth(
-            child: TextField(
-              key: ValueKey('habit-slot-${s.name}'),
-              controller: _ctrl[s],
-              focusNode: _focus[s],
-              textInputAction: s == _Slot.name && _isNew
-                  ? TextInputAction.next
-                  : TextInputAction.done,
-              onEditingComplete: () => _submitted(s),
-              onTapOutside: (_) => _focus[s]!.unfocus(),
-              cursorColor: c.accent,
-              style: style.copyWith(color: c.accent),
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-                hintText: hint,
-                hintStyle: style.copyWith(color: c.muted),
-                border: UnderlineInputBorder(
-                  borderSide: BorderSide(color: c.accent, width: 2),
-                ),
-                enabledBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: c.accent, width: 2),
-                ),
-                focusedBorder: UnderlineInputBorder(
-                  borderSide: BorderSide(color: c.accent, width: 2),
-                ),
-              ),
-            ),
-          ),
-        ),
+      return _slotField(
+        context,
+        key: ValueKey('habit-slot-${s.name}'),
+        controller: _ctrl[s]!,
+        focus: _focus[s]!,
+        hint: hint,
+        style: style,
+        action: s == _Slot.name && _isNew
+            ? TextInputAction.next
+            : TextInputAction.done,
+        onDone: () => _submitted(s),
       );
     }
     final text = _text(s);
-    return _word(c, text.isEmpty ? hint : text, _tap[s]!, filled: text != '');
+    return _slotWord(
+      context.colors,
+      text.isEmpty ? hint : text,
+      _tap[s]!,
+      filled: text != '',
+    );
   }
-
-  TextSpan _word(
-    AppColors c,
-    String text,
-    GestureRecognizer tap, {
-    required bool filled,
-  }) => TextSpan(
-    text: text,
-    recognizer: tap,
-    style: TextStyle(
-      color: filled ? c.accent : c.muted,
-      decoration: TextDecoration.underline,
-      decorationColor: (filled ? c.accent : c.muted).withValues(alpha: 0.45),
-      decorationThickness: 1.5,
-    ),
-  );
 
   Widget _sentence(BuildContext context) {
     final c = context.colors;
@@ -320,13 +282,13 @@ class _HabitSheetState extends State<HabitSheet> {
           if (_editing == _Slot.cue || cueLead(cue).isNotEmpty)
             const TextSpan(text: 'After '),
           if (_editing != _Slot.cue && cueLead(cue).isEmpty)
-            _word(c, upperFirst(cue), _tap[_Slot.cue]!, filled: true)
+            _slotWord(c, upperFirst(cue), _tap[_Slot.cue]!, filled: true)
           else
             _slot(context, _Slot.cue, 'dinner', style),
           const TextSpan(text: ', I will '),
           _slot(context, _Slot.name, 'read 10 pages', style),
           const TextSpan(text: ' at '),
-          _word(c, time ?? 'any time', _timeTap, filled: time != null),
+          _slotWord(c, time ?? 'any time', _timeTap, filled: time != null),
           if (time != null)
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
@@ -351,33 +313,6 @@ class _HabitSheetState extends State<HabitSheet> {
           ),
           const TextSpan(text: '.'),
         ],
-      ),
-    );
-  }
-
-  Widget _chip(String label, bool on, VoidCallback onTap) {
-    final c = context.colors;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: Material(
-        color: on ? c.accent : Colors.transparent,
-        shape: StadiumBorder(side: BorderSide(color: on ? c.accent : c.border)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: AppType.t13_5,
-                fontWeight: FontWeight.w500,
-                color: on ? c.onAccent : c.fg,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -437,21 +372,6 @@ class _HabitSheetState extends State<HabitSheet> {
     );
   }
 
-  Widget _stepKey(IconData icon, String label, VoidCallback? onTap) {
-    final c = context.colors;
-    return IconButton.outlined(
-      tooltip: label,
-      onPressed: onTap,
-      icon: Icon(icon, size: 20),
-      style: IconButton.styleFrom(
-        fixedSize: const Size.square(44),
-        foregroundColor: c.fg,
-        disabledForegroundColor: c.muted.withValues(alpha: 0.5),
-        side: BorderSide(color: c.border),
-      ),
-    );
-  }
-
   /// "− Once a day +", "− 8 glasses a day +", "− 3 times a week +".
   Widget _stepper(BuildContext context) {
     final c = context.colors;
@@ -463,7 +383,7 @@ class _HabitSheetState extends State<HabitSheet> {
     final n = _weekly ? _times : _target;
     return Row(
       children: [
-        _stepKey(Icons.remove_rounded, 'Fewer', n > 1 ? () => _step(-1) : null),
+        _StepKey(Icons.remove_rounded, 'Fewer', n > 1 ? () => _step(-1) : null),
         const SizedBox(width: 12),
         Flexible(
           child: Text.rich(
@@ -483,7 +403,7 @@ class _HabitSheetState extends State<HabitSheet> {
           ),
         ),
         const SizedBox(width: 12),
-        _stepKey(
+        _StepKey(
           Icons.add_rounded,
           'More',
           _weekly && n == 7 ? null : () => _step(1),
@@ -554,7 +474,7 @@ class _HabitSheetState extends State<HabitSheet> {
                               '${upperFirst(timesWords(_times))} a week',
                             ),
                           ])
-                            _chip(
+                            _PickChip(
                               label,
                               _frequency == f,
                               () => _setFrequency(f),
@@ -639,6 +559,140 @@ class _HabitSheetState extends State<HabitSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A word of a plan sentence while it is being typed, where it stands.
+InlineSpan _slotField(
+  BuildContext context, {
+  required Key key,
+  required TextEditingController controller,
+  required FocusNode focus,
+  required String hint,
+  required TextStyle style,
+  required TextInputAction action,
+  required VoidCallback onDone,
+  bool digits = false,
+}) {
+  final c = context.colors;
+  final line = UnderlineInputBorder(
+    borderSide: BorderSide(color: c.accent, width: 2),
+  );
+  return WidgetSpan(
+    alignment: PlaceholderAlignment.baseline,
+    baseline: TextBaseline.alphabetic,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: math.min(MediaQuery.sizeOf(context).width, 640) - 48,
+      ),
+      child: IntrinsicWidth(
+        child: TextField(
+          key: key,
+          controller: controller,
+          focusNode: focus,
+          textInputAction: action,
+          keyboardType: digits ? TextInputType.number : null,
+          inputFormatters: digits
+              ? [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(7),
+                ]
+              : null,
+          onEditingComplete: onDone,
+          onTapOutside: (_) => focus.unfocus(),
+          cursorColor: c.accent,
+          style: style.copyWith(color: c.accent),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+            hintText: hint,
+            hintStyle: style.copyWith(color: c.muted),
+            border: line,
+            enabledBorder: line,
+            focusedBorder: line,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The same word at rest: accent and underlined, muted while still a hint.
+TextSpan _slotWord(
+  AppColors c,
+  String text,
+  GestureRecognizer tap, {
+  required bool filled,
+}) => TextSpan(
+  text: text,
+  recognizer: tap,
+  style: TextStyle(
+    color: filled ? c.accent : c.muted,
+    decoration: TextDecoration.underline,
+    decorationColor: (filled ? c.accent : c.muted).withValues(alpha: 0.45),
+    decorationThickness: 1.5,
+  ),
+);
+
+/// One of a few choices, filled when it is the one.
+class _PickChip extends StatelessWidget {
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  const _PickChip(this.label, this.on, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: on ? c.accent : Colors.transparent,
+        shape: StadiumBorder(side: BorderSide(color: on ? c.accent : c.border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: AppType.t13_5,
+                fontWeight: FontWeight.w500,
+                color: on ? c.onAccent : c.fg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// − or + of a stepper.
+class _StepKey extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _StepKey(this.icon, this.label, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return IconButton.outlined(
+      tooltip: label,
+      onPressed: onTap,
+      icon: Icon(icon, size: 20),
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(44),
+        foregroundColor: c.fg,
+        disabledForegroundColor: c.muted.withValues(alpha: 0.5),
+        side: BorderSide(color: c.border),
       ),
     );
   }

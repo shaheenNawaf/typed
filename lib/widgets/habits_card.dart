@@ -30,6 +30,9 @@ class HabitsCard extends StatelessWidget {
   final ValueChanged<Habit> onOpen;
   final VoidCallback onNew;
 
+  /// "Habits" itself: all of them, looked back on.
+  final VoidCallback onLookBack;
+
   const HabitsCard({
     super.key,
     required this.habits,
@@ -38,6 +41,7 @@ class HabitsCard extends StatelessWidget {
     required this.onDone,
     required this.onOpen,
     required this.onNew,
+    required this.onLookBack,
   });
 
   @override
@@ -56,26 +60,47 @@ class HabitsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (habits.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Habits',
-                      style: TextStyle(
-                        fontSize: AppType.t15,
-                        fontWeight: FontWeight.w600,
-                        color: c.fg,
-                      ),
+            Semantics(
+              button: true,
+              hint: 'Look back on all of them',
+              child: InkWell(
+                onTap: onLookBack,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Habits',
+                          style: TextStyle(
+                            fontSize: AppType.t15,
+                            fontWeight: FontWeight.w600,
+                            color: c.fg,
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: c.muted,
+                        ),
+                        const SizedBox(width: 8),
+                        if (left > 0 || anyDone)
+                          Expanded(
+                            child: Text(
+                              left > 0 ? '$left left today' : 'Done for today',
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: AppType.t12,
+                                color: c.muted,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (left > 0 || anyDone)
-                    Text(
-                      left > 0 ? '$left left today' : 'Done for today',
-                      style: TextStyle(fontSize: AppType.t12, color: c.muted),
-                    ),
-                ],
+                ),
               ),
             ),
             _WeekLetters(today: today),

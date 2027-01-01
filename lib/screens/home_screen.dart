@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../habits/goal.dart';
 import '../habits/habit.dart';
 import '../habits/habit_book.dart';
 import '../habits/habit_dates.dart';
 import '../habits/habit_storage.dart';
+import '../habits/habit_words.dart' show grouped;
 import '../habits/trackd_import.dart';
 import '../home/spent_today.dart';
 import '../home/today_plan.dart';
@@ -37,6 +39,7 @@ import '../utils/release_notes.dart';
 import '../utils/task_dates.dart';
 import '../utils/templates.dart';
 import 'habit_page.dart';
+import 'habits_overview.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/sidebar.dart';
@@ -52,6 +55,7 @@ import '../widgets/home_day.dart';
 import '../widgets/land_glow.dart';
 import '../widgets/home_modules.dart';
 import '../widgets/habits_card.dart';
+import '../widgets/week_recap_cards.dart';
 import '../widgets/tasks_view.dart';
 import '../widgets/workspace_sheet.dart';
 import '../widgets/entry_sheet.dart';
@@ -1038,6 +1042,126 @@ class _HomeScreenState extends State<HomeScreen>
       onDone: _finishHabit,
       onOpen: (h) => _openHabit(h, from: 'Tasks'),
       onNew: _newHabit,
+      onLookBack: _openHabitsOverview,
+    );
+  }
+
+  void _openHabitsOverview() {
+    if (_habits == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HabitsOverview(
+          book: () => _habits!,
+          changes: _habitsChanged,
+          today: () => _habitToday,
+          onOpenHabit: (h) => _openHabit(h, from: 'Habits'),
+          onOpenGoal: _editGoal,
+          onAddToGoal: _addToGoal,
+          onNewGoal: _newGoal,
+        ),
+      ),
+    );
+  }
+
+  // ── Goals ───────────────────────────────────────────────────────────
+
+  void _newGoal() {
+    final book = _habits;
+    if (book == null) return;
+    GoalSheet.show(
+      context,
+      habits: book.active,
+      now: HomeScreen.clock(),
+      hue: book.nextColor,
+      onSave: (d) {
+        late final Goal goal;
+        _changeHabits(
+          (book) => goal = book.addGoal(
+            Goal(
+              id: generateId('g_'),
+              title: d.title,
+              verb: d.verb,
+              unit: d.unit,
+              targetValue: d.target.toDouble(),
+              step: d.step,
+              habitId: d.habitId,
+              color: d.hue.name,
+              due: epochDayOf(d.due),
+              createdAt: _habitToday,
+            ),
+          ),
+        );
+        _showSnackBar(
+          'Goal added',
+          onUndo: () => _changeHabits((book) => book.goals.remove(goal)),
+        );
+      },
+    );
+  }
+
+  void _editGoal(Goal goal) {
+    final book = _habits;
+    if (book == null) return;
+    if (goal.tracking == GoalTracking.milestone) {
+      GoalStepsSheet.show(
+        context,
+        goal: goal,
+        onTick: (m) => _changeHabits((_) {
+          m.isDone = !m.isDone;
+          goal.isCompleted = goal.milestones.every((m) => m.isDone);
+        }),
+        onDelete: () => _deleteGoal(goal),
+      );
+      return;
+    }
+    GoalSheet.show(
+      context,
+      goal: goal,
+      // The habit it has stays on offer, archived or not.
+      habits: [
+        ...book.active,
+        for (final h in book.archived)
+          if (h.id == goal.habitId) h,
+      ],
+      now: HomeScreen.clock(),
+      hue: book.hueOfGoal(goal),
+      onSave: (d) => _changeHabits((_) {
+        goal
+          ..title = d.title
+          ..verb = d.verb
+          ..unit = d.unit
+          ..targetValue = d.target.toDouble()
+          ..step = d.step
+          ..habitId = d.habitId
+          ..color = d.hue.name
+          ..due = epochDayOf(d.due)
+          // A part of one (Trackd allowed it) survives an untouched count.
+          ..setCurrent(
+            d.soFar == goal.currentValue.round()
+                ? goal.currentValue
+                : d.soFar!.toDouble(),
+          );
+      }),
+      onDelete: () => _deleteGoal(goal),
+    );
+  }
+
+  void _deleteGoal(Goal goal) {
+    _changeHabits((book) => book.goals.remove(goal));
+    _showSnackBar(
+      'Deleted ${goal.title}',
+      onUndo: () => _changeHabits((book) => book.goals.add(goal)),
+    );
+  }
+
+  void _addToGoal(Goal goal) {
+    final before = goal.currentValue;
+    _changeHabits((_) => goal.moveBy(1));
+    _showSnackBar(
+      goal.isCompleted
+          ? '${goal.title}: you did it!'
+          : 'Added ${grouped(goal.step)} to ${goal.title}',
+      onUndo: () => _changeHabits((_) => goal.setCurrent(before)),
     );
   }
 
@@ -4476,9 +4600,18 @@ class _HomeScreenState extends State<HomeScreen>
   Widget? _buildWeekRecapMoment(DateTime now) {
     if (now.weekday != DateTime.monday) return null;
     if (_recapHiddenDay == localEpochDay(now)) return null;
-    final recap = buildWeekRecap(notes, _doneLog, now);
+    final recap = buildWeekRecap(
+      notes,
+      _doneLog,
+      now,
+      habits: _habits?.active ?? const [],
+    );
     if (!recap.hasActivity) return null;
-    return HomeWeekRecap(recap: recap, onHide: _hideRecapThisWeek);
+    return WeekRecapCards(
+      recap: recap,
+      book: _habits,
+      onHide: _hideRecapThisWeek,
+    );
   }
 
   void _hideRecapThisWeek() {

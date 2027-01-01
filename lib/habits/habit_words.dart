@@ -233,6 +233,49 @@ String? repairedWords(Habit habit, int today) {
   return (done: done, due: due);
 }
 
+/// Keeps a phrase on one line, so a title never leaves a word alone on its
+/// second.
+String unbroken(String phrase) => phrase.replaceAll(' ', '\u00A0');
+
+/// "2,000".
+String grouped(int n) => n.toString().replaceAllMapped(
+  RegExp(r'(\d)(?=(\d{3})+$)'),
+  (m) => '${m[1]},',
+);
+
+/// A goal's title as its amount, for editing: "Read 24 books this year"
+/// with a target of 24 is (Read, books). Anything else stays whole.
+({String verb, String unit}) goalParts(Goal goal) {
+  if (goal.verb.isNotEmpty) return (verb: goal.verb, unit: goal.unit);
+  final m = RegExp(
+    r'^(.+?)\s+([\d,]+)\s+(\S+)(?:\s+(?:this|by|in|before)\b.*)?$',
+  ).firstMatch(goal.title.trim());
+  return m != null &&
+          int.tryParse(m[2]!.replaceAll(',', '')) == goal.targetValue
+      ? (verb: m[1]!, unit: m[3]!)
+      : (verb: goal.title, unit: goal.unit);
+}
+
+/// "Jun 30"; with its year once it is most of a year away.
+String dueWords(DateTime due, DateTime now) {
+  final day = dayLabel(due);
+  return due.year != now.year && due.difference(now).inDays > 240
+      ? '$day, ${due.year}'
+      : day;
+}
+
+/// Quarter ends to choose from, the nearest at least two weeks off, and
+/// always a year end.
+List<DateTime> dueChoices(DateTime now) {
+  final from = DateTime(now.year, now.month, now.day + 14);
+  final ends = <DateTime>[];
+  for (var q = (now.month - 1) ~/ 3; ends.length < 4; q++) {
+    final end = DateTime(now.year, q * 3 + 4, 0);
+    if (!end.isBefore(from)) ends.add(end);
+  }
+  return ends.take(3).any((d) => d.month == 12) ? ends.take(3).toList() : ends;
+}
+
 /// Where a goal stands: how much of it, its pace, and the time left. [late]
 /// marks the pace as behind.
 ({String amount, String pace, bool late, String left}) goalWords(
@@ -240,7 +283,7 @@ String? repairedWords(Habit habit, int today) {
   int today,
 ) {
   String n(double v) =>
-      v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+      v == v.roundToDouble() ? grouped(v.round()) : v.toStringAsFixed(1);
   final metric = goal.tracking == GoalTracking.metric;
   final amount = metric
       ? '${n(goal.currentValue)} of ${n(goal.targetValue)}'
@@ -256,8 +299,8 @@ String? repairedWords(Habit habit, int today) {
     pace: switch (delta) {
       null => '',
       0 => 'on pace',
-      < 0 => '${-delta} behind pace',
-      _ => '$delta ahead',
+      < 0 => '${grouped(-delta)} behind',
+      _ => '${grouped(delta)} ahead',
     },
     late: (delta ?? 0) < 0,
     left: switch (days) {
