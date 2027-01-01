@@ -18,6 +18,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:typed/habits/habit.dart';
+import 'package:typed/habits/habit_book.dart';
+import 'package:typed/habits/habit_dates.dart';
+import 'package:typed/habits/habit_storage.dart';
 import 'package:typed/main.dart';
 import 'package:typed/models/money_entry.dart';
 import 'package:typed/models/note.dart';
@@ -245,6 +249,39 @@ Future<void> main() async {
       updatedAt: now.subtract(const Duration(hours: 5)),
     ),
   ]);
+
+  // ?scene=habits: the four habits of the approved screens, this week's days
+  // and all.
+  if (Uri.base.queryParameters['scene'] == 'habits') {
+    final t = epochDayOf(today);
+    final book = HabitBook();
+    Habit habit(String name, int since, Set<int> missed,
+            {String cue = '', int target = 1, String time = ''}) =>
+        book.create(
+          name: name,
+          cue: cue,
+          target: target,
+          unit: target > 1 ? 'glasses' : '',
+          remindTimes: [if (time.isNotEmpty) time],
+          today: t - since,
+        )..days.addAll({
+            for (var d = since; d > 0; d--)
+              if (!missed.contains(d)) t - d: HabitDay(amount: target),
+          });
+    habit('Read 10 pages', 40, {13, 14, 30}, cue: 'dinner', time: '21:30');
+    habit('Drink water', 20, {5, 6}, target: 8).days[t] =
+        const HabitDay(amount: 3);
+    habit('Stretch for 5 minutes', 10, {2}, cue: 'on waking').days[t] =
+        const HabitDay();
+    book.create(
+      name: 'Gym',
+      frequency: HabitFrequency.xPerWeek,
+      today: t - 30,
+    ).days.addAll({
+      for (final d in const [2, 4, 7, 9, 11]) t - d: const HabitDay(),
+    });
+    await HabitStorage().save(book);
+  }
 
   final voice = _ScriptedVoice();
   var homeNow = now;

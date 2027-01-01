@@ -4,6 +4,7 @@ import '../models/note.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../utils/markdown_display.dart';
+import 'habits_card.dart';
 import 'swipe_row.dart';
 import 'task_row.dart';
 
@@ -17,6 +18,9 @@ class TasksView extends StatefulWidget {
   final void Function(Note note) onOpenList;
   final void Function(Note note, String text) onAddTask;
   final VoidCallback onNewList;
+
+  /// The Habits card, over the lists; null leaves it out.
+  final HabitsCard? habits;
 
   /// Swipe right on an open task: done, with Undo. Falls back to [onToggle].
   final void Function(Note note, int lineIndex, String raw)? onSwipeDone;
@@ -35,6 +39,7 @@ class TasksView extends StatefulWidget {
     required this.onOpenList,
     required this.onAddTask,
     required this.onNewList,
+    this.habits,
     this.onSwipeDone,
     this.onTomorrow,
     this.fullCanvas = false,
@@ -102,10 +107,6 @@ class _TasksViewState extends State<TasksView> {
     final finished = groups
         .where((g) => g.$2.isNotEmpty && g.$2.every((i) => i.done))
         .toList();
-    final openCount = groups.fold<int>(
-      0,
-      (sum, g) => sum + g.$2.where((i) => !i.done).length,
-    );
 
     return ColoredBox(
       color: widget.fullCanvas ? c.bg : c.listBg,
@@ -120,8 +121,12 @@ class _TasksViewState extends State<TasksView> {
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              _summary(context, openCount, groups.length),
+              _newList(context),
               const SizedBox(height: 12),
+              if (widget.habits case final habits?) ...[
+                habits,
+                const SizedBox(height: 16),
+              ],
               if (groups.isEmpty) _empty(context),
               for (final (note, items) in active) ...[
                 KeyedSubtree(
@@ -154,44 +159,26 @@ class _TasksViewState extends State<TasksView> {
     );
   }
 
-  Widget _summary(BuildContext context, int open, int lists) {
+  Widget _newList(BuildContext context) {
     final c = context.colors;
-    final text = lists == 0
-        ? 'No lists yet'
-        : open == 0
-        ? 'Nothing open'
-        : '$open open · ${lists == 1 ? '1 list' : '$lists lists'}';
-    return Row(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
-            ),
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: widget.onNewList,
+        icon: Icon(Icons.add_rounded, size: 18, color: c.fg),
+        label: Text(
+          'New list',
+          style: TextStyle(
+            fontSize: AppType.t13_5,
+            fontWeight: FontWeight.w500,
+            color: c.fg,
           ),
         ),
-        const SizedBox(width: 8),
-        TextButton.icon(
-          onPressed: widget.onNewList,
-          icon: Icon(Icons.add_rounded, size: 18, color: c.fg),
-          label: Text(
-            'New list',
-            style: TextStyle(
-              fontSize: AppType.t13_5,
-              fontWeight: FontWeight.w500,
-              color: c.fg,
-            ),
-          ),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 40),
-            shape: const StadiumBorder(),
-          ),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          shape: const StadiumBorder(),
         ),
-      ],
+      ),
     );
   }
 

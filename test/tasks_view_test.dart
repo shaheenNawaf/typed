@@ -102,7 +102,6 @@ void main() {
 
     expect(find.byType(TasksView), findsOneWidget);
     expect(find.byType(NoteList), findsNothing);
-    expect(find.text('3 open · 3 lists'), findsOneWidget);
     expect(find.text('Inbox'), findsOneWidget);
     expect(find.text('Groceries'), findsOneWidget);
     expect(find.text('Call the bank'), findsOneWidget);
@@ -144,7 +143,7 @@ void main() {
       ),
     ]);
     // Counted as tasks: the two top-level lines only.
-    expect(find.text('2 open · 1 list'), findsOneWidget);
+    expect(find.text('2 open'), findsOneWidget);
     expect(find.text('Bring her water bottle'), findsOneWidget);
     // A done subtask stays under its task, struck through.
     expect(find.text('Ask about the fee'), findsOneWidget);
@@ -346,7 +345,6 @@ void main() {
     // No 340px column beside an empty editor: the grouped view is the page.
     expect(find.byType(TasksView), findsOneWidget);
     expect(find.text('Select a note to start editing'), findsNothing);
-    expect(find.text('Nothing open'), findsNothing);
     final wide = tester.getSize(find.byType(TasksView)).width;
     expect(wide, greaterThan(800));
 

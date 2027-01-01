@@ -11,6 +11,35 @@ IconData taskIcon(String text) {
   return Icons.task_alt_rounded;
 }
 
+/// A habit's icon. Habits are mostly things tasks aren't ("drink water",
+/// "meditate"), so those words are tried first. No match: a loop.
+IconData habitIcon(String name) {
+  final t = name.toLowerCase();
+  for (final (pattern, icon) in _habitRules) {
+    if (pattern.hasMatch(t)) return icon;
+  }
+  final icon = taskIcon(name);
+  return icon == Icons.task_alt_rounded ? Icons.loop_rounded : icon;
+}
+
+final _habitRules = <(RegExp, IconData)>[
+  (_w('water the|plant'), Icons.yard_outlined),
+  (_w('water|hydrate|drink|inom'), Icons.water_drop_outlined),
+  (
+    _w('meditate|meditat|breathe|breath|mindful|stretch|yoga|pray|dasal'),
+    Icons.self_improvement_rounded,
+  ),
+  (_w('sleep|bedtime|tulog|nap|lights out'), Icons.bedtime_outlined),
+  (_w('make the bed|make my bed|bed'), Icons.bed_outlined),
+  (_w('wake|gising|sunlight|sunrise'), Icons.wb_sunny_outlined),
+  (_w('walk|step|lakad'), Icons.directions_walk_rounded),
+  (_w('run|jog|takbo'), Icons.directions_run_rounded),
+  (_w('journal|diary|write|sulat'), Icons.edit_note_rounded),
+  (_w('save|ipon'), Icons.savings_outlined),
+  (_w('guitar|piano|music|sing|practice'), Icons.music_note_rounded),
+  (_w('code|coding|program'), Icons.code_rounded),
+];
+
 // Whole words, with a plural or -ing/-ed ending ("eggs", "calling").
 RegExp _w(String words) => RegExp('\\b(?:$words)(?:s|es|ing|ed)?\\b');
 

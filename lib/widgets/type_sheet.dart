@@ -10,12 +10,23 @@ class TypeSheet extends StatefulWidget {
   final ValueChanged<List<VoiceSpend>> onLogSpends;
   final ValueChanged<String> onSaveNote;
 
+  /// The line is a habit: carries on in the habit sheet. Null leaves the
+  /// choice out.
+  final ValueChanged<String>? onHabit;
+
+  /// Words and a kind brought over from the habit sheet.
+  final String initialText;
+  final CaptureKind? initialKind;
+
   const TypeSheet({
     super.key,
     required this.currencySymbol,
     required this.onAddTasks,
     required this.onLogSpends,
     required this.onSaveNote,
+    this.onHabit,
+    this.initialText = '',
+    this.initialKind,
   });
 
   static Future<void> show(
@@ -24,6 +35,9 @@ class TypeSheet extends StatefulWidget {
     required void Function(List<VoiceTask>, List<VoiceSpend>) onAddTasks,
     required ValueChanged<List<VoiceSpend>> onLogSpends,
     required ValueChanged<String> onSaveNote,
+    ValueChanged<String>? onHabit,
+    String initialText = '',
+    CaptureKind? initialKind,
   }) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -40,6 +54,9 @@ class TypeSheet extends StatefulWidget {
       onAddTasks: onAddTasks,
       onLogSpends: onLogSpends,
       onSaveNote: onSaveNote,
+      onHabit: onHabit,
+      initialText: initialText,
+      initialKind: initialKind,
     ),
   );
 
@@ -63,6 +80,10 @@ class _TypeSheetState extends State<TypeSheet> {
   void initState() {
     super.initState();
     _ctrl.addListener(_read);
+    if (widget.initialText.isNotEmpty) {
+      _picked = widget.initialKind;
+      _ctrl.text = widget.initialText;
+    }
   }
 
   @override
@@ -339,18 +360,31 @@ class _TypeSheetState extends State<TypeSheet> {
                                 fit: BoxFit.scaleDown,
                                 child: QuietChoice(
                                   value: kind!.name,
-                                  onChanged: (v) => setState(
-                                    () =>
-                                        _picked = CaptureKind.values.byName(v),
-                                  ),
+                                  onChanged: (v) {
+                                    if (v == 'habit') {
+                                      Navigator.of(context).pop();
+                                      widget.onHabit!(_for);
+                                      return;
+                                    }
+                                    setState(
+                                      () => _picked = CaptureKind.values.byName(
+                                        v,
+                                      ),
+                                    );
+                                  },
                                   options: {
-                                    for (final k in g.choices)
+                                    for (final k in g.choices) ...{
+                                      // Between the two, as in its own sheet.
+                                      if (k == CaptureKind.note &&
+                                          widget.onHabit != null)
+                                        'habit': 'Habit',
                                       k.name: switch (k) {
                                         CaptureKind.task => 'Task',
                                         CaptureKind.money => 'Money',
                                         CaptureKind.both => 'Both',
                                         CaptureKind.note => 'Note',
                                       },
+                                    },
                                   },
                                 ),
                               ),

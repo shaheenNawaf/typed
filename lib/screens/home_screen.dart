@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../habits/habit.dart';
+import '../habits/habit_book.dart';
+import '../habits/habit_dates.dart';
+import '../habits/habit_storage.dart';
+import '../habits/trackd_import.dart';
 import '../home/spent_today.dart';
 import '../home/today_plan.dart';
 import '../home/week_recap.dart';
@@ -45,6 +50,7 @@ import '../widgets/create_menu.dart';
 import '../widgets/home_day.dart';
 import '../widgets/land_glow.dart';
 import '../widgets/home_modules.dart';
+import '../widgets/habits_card.dart';
 import '../widgets/tasks_view.dart';
 import '../widgets/workspace_sheet.dart';
 import '../widgets/entry_sheet.dart';
@@ -57,6 +63,7 @@ import '../widgets/whats_new.dart';
 import '../voice/voice_model.dart';
 import '../voice/transcriber.dart';
 import '../voice/spend_parser.dart';
+import '../voice/typed_capture.dart' show CaptureKind;
 import '../voice/voice_shaper.dart';
 import '../voice/when_parser.dart';
 import 'onboarding_screen.dart';
@@ -81,6 +88,11 @@ class _HomeScreenState extends State<HomeScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _storage = NoteStorage();
+  final _habitStorage = HabitStorage();
+
+  /// Null while loading, and when the saved habits can't be read: then the
+  /// card stays away and nothing is written over them.
+  HabitBook? _habits;
 
   List<Note> notes = [];
   String? _currentNoteId;
@@ -295,6 +307,8 @@ class _HomeScreenState extends State<HomeScreen>
     // last safe moment to flush edits before Android can kill the process.
     if (state == AppLifecycleState.resumed) {
       if (!_isLoading) {
+        // A habit's "today" may have passed while the app was away.
+        setState(() {});
         // Recurring entries used to materialize only on a cold start: an app
         // left in the background across the 1st never showed the new rent.
         _generateRecurringEntries();
@@ -352,6 +366,7 @@ class _HomeScreenState extends State<HomeScreen>
         ]);
       }
 
+      await _loadHabits();
       _purgeExpiredTrash();
 
       final prefs = await SharedPreferences.getInstance();
@@ -833,7 +848,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// + → Task: type a line and it sorts itself into a task, money or a note
   /// (the voice sheet, with a keyboard).
-  void _openQuickAdd() => TypeSheet.show(
+  void _openQuickAdd({String text = '', CaptureKind? kind}) => TypeSheet.show(
     context,
     currencySymbol: currencySymbol(
       _financeCurrency != 'all' ? _financeCurrency : 'PHP',
@@ -841,7 +856,180 @@ class _HomeScreenState extends State<HomeScreen>
     onAddTasks: (tasks, spends) => _captureTasks(tasks, spends: spends),
     onLogSpends: _logVoiceSpends,
     onSaveNote: _captureNote,
+    onHabit: _habits == null ? null : (text) => _newHabit(name: text),
+    initialText: text,
+    initialKind: kind,
   );
+
+  // ── Habits ──────────────────────────────────────────────────────────
+
+  int get _habitToday => epochDayOf(HomeScreen.clock());
+
+  Future<void> _loadHabits() async {
+    try {
+      final book = await _habitStorage.load();
+      // Undo is long gone by the next day.
+      final swept = book.sweepDeleted(
+        DateTime.now().millisecondsSinceEpoch - Duration.millisecondsPerDay,
+      );
+      if (swept > 0) await _habitStorage.save(book);
+      if (mounted) setState(() => _habits = book);
+    } on HabitStorageException {
+      _showSnackBar(
+        'Your habits couldn’t be read. They were left as they are.',
+        error: true,
+      );
+    }
+  }
+
+  void _changeHabits(void Function(HabitBook book) change) {
+    final book = _habits;
+    if (book == null) return;
+    setState(() => change(book));
+    _saveHabits();
+  }
+
+  void _saveHabits() {
+    final book = _habits;
+    if (book == null) return;
+    _habitStorage.save(book).catchError((Object error) {
+      _showSnackBar('Could not save to storage: $error', error: true);
+    });
+  }
+
+  /// The ring: one more of a counted habit, otherwise done or not done.
+  void _tickHabit(Habit habit) {
+    final today = _habitToday;
+    final before = habit.amountOn(today);
+    final undoing = habit.isDoneOn(today);
+    _changeHabits(
+      (book) => habit.isCounted && !undoing
+          ? book.step(habit, today, 1)
+          : book.toggle(habit, today),
+    );
+    // One tap on a full count clears all of it.
+    if (undoing && habit.isCounted) {
+      _showSnackBar(
+        '${habit.name} cleared for today',
+        onUndo: () =>
+            _changeHabits((book) => book.setAmount(habit, today, before)),
+      );
+    }
+  }
+
+  void _finishHabit(Habit habit) {
+    final today = _habitToday;
+    final before = habit.days[today];
+    _changeHabits((book) => book.markDone(habit, today));
+    _showSnackBar(
+      'Done: ${habit.name}',
+      onUndo: () => _changeHabits((book) {
+        if (!habit.isDoneOn(today)) return;
+        book.toggle(habit, today);
+        if (before != null) habit.days[today] = before;
+      }),
+    );
+  }
+
+  void _newHabit({String name = ''}) => HabitSheet.show(
+    context,
+    initialName: name,
+    onSave: (d) {
+      late final Habit habit;
+      _changeHabits(
+        (book) => habit = book.create(
+          name: d.name,
+          cue: d.cue,
+          remindTimes: [?d.time],
+          frequency: d.frequency,
+          customDays: d.customDays,
+          timesPerWeek: d.timesPerWeek,
+          target: d.target,
+          unit: d.unit,
+          today: _habitToday,
+        ),
+      );
+      _showSnackBar(
+        'Habit added',
+        onUndo: () => _changeHabits((book) => book.delete(habit)),
+      );
+    },
+    onOtherKind: (kind, text) => _openQuickAdd(text: text, kind: kind),
+  );
+
+  void _editHabit(Habit habit) => HabitSheet.show(
+    context,
+    habit: habit,
+    onSave: (d) => _changeHabits((book) {
+      habit
+        ..name = d.name
+        ..cue = d.cue
+        // The sheet shows the first time; any others stay.
+        ..remindTimes = [?d.time, ...habit.remindTimes.skip(1)]
+        ..frequency = d.frequency
+        ..customDays = d.customDays
+        ..timesPerWeek = d.timesPerWeek
+        ..unit = d.unit;
+      book.setTarget(habit, d.target);
+    }),
+    onDelete: () {
+      _changeHabits((book) => book.delete(habit));
+      _showSnackBar(
+        'Deleted ${habit.name}',
+        onUndo: () => _changeHabits((book) => book.restore(habit)),
+      );
+    },
+  );
+
+  HabitsCard? _buildHabitsCard() {
+    final book = _habits;
+    if (book == null) return null;
+    return HabitsCard(
+      habits: book.active,
+      today: _habitToday,
+      onTick: _tickHabit,
+      onDone: _finishHabit,
+      onOpen: _editHabit,
+      onNew: _newHabit,
+    );
+  }
+
+  /// A Trackd backup picked in Import: its habits join the ones here and
+  /// the notes are left alone.
+  Future<void> _importTrackd(String raw) async {
+    final book = _habits;
+    if (book == null) return;
+    // Into a copy, so the question comes before anything changes.
+    final merged = HabitBook.fromJson(
+      jsonDecode(jsonEncode(book.toJson())) as Map<String, dynamic>,
+    );
+    final found = TrackdImport.importInto(merged, raw);
+    String count(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bring in your Trackd habits?'),
+        content: Text(
+          '${count(found.habits, 'habit')} with ${count(found.days, 'day')} '
+          'of history. Your notes stay as they are.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Bring in'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _habits = merged);
+    _saveHabits();
+    _showSnackBar('Added ${count(found.habits, 'habit')} from Trackd');
+  }
 
   /// Home capture -> a new note. A short single line becomes the title; a
   /// longer thought keeps its full text as the body under a trimmed title.
@@ -1824,7 +2012,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _exportNotes() async {
     try {
-      final file = await Backup.exportToFile(notes, _budgets);
+      final file = await Backup.exportToFile(notes, _budgets, _habits);
       await Share.shareXFiles([file], text: 'Typed notes backup');
     } catch (e) {
       _showSnackBar('Export failed: $e');
@@ -1852,6 +2040,13 @@ class _HomeScreenState extends State<HomeScreen>
       final path = result.files.first.path;
       if (bytes == null && path == null) return;
 
+      if (bytes != null) {
+        final raw = utf8.decode(bytes, allowMalformed: true);
+        if (TrackdImport.looksLikeTrackd(raw)) {
+          if (mounted) await _importTrackd(raw);
+          return;
+        }
+      }
       final imported = bytes != null
           ? await Backup.importFromBytes(bytes)
           : await Backup.importFromFile(path!);
@@ -1865,6 +2060,7 @@ class _HomeScreenState extends State<HomeScreen>
             'This will replace all ${notes.length} current note${notes.length == 1 ? '' : 's'} '
             'with ${imported.notes.length} imported note${imported.notes.length == 1 ? '' : 's'}. '
             '${imported.budgets.isNotEmpty ? 'The ${imported.budgets.length} budget${imported.budgets.length == 1 ? '' : 's'} in this backup will also replace your current budgets. ' : ''}'
+            '${imported.habits != null ? 'Your habits will be replaced by the ones in this backup. ' : ''}'
             'This cannot be undone.',
           ),
           actions: [
@@ -1892,11 +2088,14 @@ class _HomeScreenState extends State<HomeScreen>
         if (imported.budgets.isNotEmpty) {
           _budgets = imported.budgets;
         }
+        // Backups from before habits leave the current ones alone too.
+        if (imported.habits != null) _habits = imported.habits;
         _currentNoteId = null;
         _showEditor = false;
       });
       _persistNow();
       _storage.saveBudgets(_budgets);
+      if (imported.habits != null) _saveHabits();
       _showSnackBar('Imported ${imported.notes.length} notes');
     } catch (e) {
       _showSnackBar('Import failed: $e');
@@ -3598,6 +3797,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildTasksView({bool fullCanvas = false}) {
     return TasksView(
       fullCanvas: fullCanvas,
+      habits: _buildHabitsCard(),
       lists: _filteredNotes,
       onToggle: _toggleChecklistItem,
       onOpenList: (note) => _selectNote(note.id),

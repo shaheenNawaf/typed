@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../habits/habit.dart';
+import '../habits/habit_dates.dart';
+import '../habits/habit_words.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';
 import '../utils/category_icon.dart';
+import '../utils/date_format.dart' show weekdayName;
 import '../utils/note_kind.dart' show kTransfer, nextMoneyType;
 import '../utils/task_dates.dart' show taskWhenMeta;
 import '../utils/task_icon.dart';
@@ -26,6 +32,7 @@ import 'quiet_choice.dart';
 import 'task_row.dart';
 
 part 'capture_example.dart';
+part 'habit_sheet.dart';
 part 'type_sheet.dart';
 
 /// An existing to-do list a voice memo's tasks can be added to.
