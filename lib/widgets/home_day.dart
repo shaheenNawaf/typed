@@ -75,14 +75,8 @@ class HomeDayTitle extends StatelessWidget {
           ),
           if (!weekOpen)
             Text(
-              '${weekdayName(now.weekday).substring(0, 3)} ${now.day}'
-                  .toUpperCase(),
-              style: TextStyle(
-                fontSize: AppType.t11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.9,
-                color: c.muted,
-              ),
+              '${weekdayName(now.weekday).substring(0, 3)} ${now.day}',
+              style: TextStyle(fontSize: AppType.t13_5, color: c.muted),
             ),
           if (onToggleWeek != null) ...[
             const SizedBox(width: 12),
@@ -491,10 +485,10 @@ class HomeDoneItem {
 }
 
 const _sections = [
-  (TodayGroup.anyTime, 'ANYTIME', Icons.all_inclusive_rounded),
-  (TodayGroup.morning, 'MORNING', Icons.wb_twilight_rounded),
-  (TodayGroup.afternoon, 'AFTERNOON', Icons.wb_sunny_outlined),
-  (TodayGroup.evening, 'EVENING', Icons.nights_stay_outlined),
+  (TodayGroup.anyTime, 'Anytime', Icons.all_inclusive_rounded),
+  (TodayGroup.morning, 'Morning', Icons.wb_twilight_rounded),
+  (TodayGroup.afternoon, 'Afternoon', Icons.wb_sunny_outlined),
+  (TodayGroup.evening, 'Evening', Icons.nights_stay_outlined),
 ];
 
 TodayGroup _sectionOf(TodayItem i) =>
@@ -691,7 +685,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
         _lingering.isNotEmpty;
 
     if (next != null) {
-      children.add(_label(context, 'UP NEXT', Icons.bolt_rounded, null));
+      children.add(_label(context, 'Up next', Icons.bolt_rounded, null));
       children.add(
         _UpNextCard(
           item: next,
@@ -898,12 +892,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
           const SizedBox(width: 6),
           Text(
             text,
-            style: TextStyle(
-              fontSize: AppType.t11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.9,
-              color: c.muted,
-            ),
+            style: AppType.label(c.fg),
           ),
           // At 0 it says Done, for the moment before the section leaves.
           if (n != null) ...[const SizedBox(width: 6), _CountChip(n: n)],

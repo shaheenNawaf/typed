@@ -104,7 +104,7 @@ void main() {
       expect(find.text('Week'), findsOneWidget);
       expect(find.text('Month'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
-      expect(find.text(periodName('month').toUpperCase()), findsOneWidget);
+      expect(find.text(periodName('month')), findsOneWidget);
     });
 
     testWidgets('the label follows the selected period', (tester) async {
@@ -116,8 +116,8 @@ void main() {
       )));
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text(periodName('all').toUpperCase()), findsOneWidget);
-      expect(find.text('THIS MONTH'), findsNothing);
+      expect(find.text(periodName('all')), findsOneWidget);
+      expect(find.text('This month'), findsNothing);
     });
 
     testWidgets('tapping a scope reports it', (tester) async {
@@ -150,7 +150,7 @@ void main() {
 
       expect(find.text('Day'), findsNothing);
       expect(find.text('Week'), findsNothing);
-      expect(find.text(periodName('month').toUpperCase()), findsOneWidget);
+      expect(find.text(periodName('month')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

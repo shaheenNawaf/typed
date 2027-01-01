@@ -66,7 +66,7 @@ void main() {
     await pumpHome(tester, [
       list('- [ ] a — ${dayLabel()}\n- [ ] b\n- [ ] c — ${dayLabel(-1)}\n'),
     ]);
-    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Anytime'), findsOneWidget);
     expect(find.text('Due yesterday · Errands'), findsOneWidget);
     expect(find.text('a'), findsOneWidget);
     expect(find.text('b'), findsOneWidget);
@@ -133,14 +133,14 @@ void main() {
     final now = DateTime.now();
     final at3 = SpokenWhen(DateTime(now.year, now.month, now.day), hour: 15);
     await pumpHome(tester, [list('- [ ] Call Ate Joy — ${at3.label}\n')]);
-    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Up next'), findsOneWidget);
     expect(find.text('Free until 3:00 PM'), findsOneWidget);
     expect(find.textContaining('in 3 h'), findsOneWidget);
 
     await tester.tap(find.text('Done'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('UP NEXT'), findsNothing);
+    expect(find.text('Up next'), findsNothing);
     expect(find.textContaining('Done: Call Ate Joy'), findsOneWidget);
   });
 
@@ -151,8 +151,8 @@ void main() {
         () => DateTime(today.year, today.month, today.day, 20);
     await pumpHome(tester, [list('- [x] done already\n')]);
 
-    expect(find.textContaining('TOMORROW ·'), findsOneWidget);
-    expect(find.text('UP NEXT'), findsNothing);
+    expect(find.textContaining('Tomorrow ·'), findsOneWidget);
+    expect(find.text('Up next'), findsNothing);
     expect(find.textContaining('still open'), findsNothing);
     final field =
         find.widgetWithText(TextField, 'Add something for tomorrow');
@@ -177,7 +177,7 @@ void main() {
         () => DateTime(today.year, today.month, today.day, 20);
     await pumpHome(tester, [list('- [ ] still open — ${dayLabel()}\n')]);
     // The timeline stays; one line under it offers the move.
-    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Anytime'), findsOneWidget);
     expect(find.text('1 still open'), findsOneWidget);
     expect(find.text('Nothing else today'), findsOneWidget);
 
@@ -222,9 +222,9 @@ void main() {
     final tonight =
         SpokenWhen(DateTime(now.year, now.month, now.day), hour: 21).label;
     await pumpHome(tester, [list('- [ ] Call Lola — $tonight\n')]);
-    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Up next'), findsOneWidget);
     expect(find.text('Call Lola'), findsOneWidget);
-    expect(find.textContaining('TOMORROW ·'), findsOneWidget);
+    expect(find.textContaining('Tomorrow ·'), findsOneWidget);
     // Still ahead tonight: nothing to move yet.
     expect(find.textContaining('still open'), findsNothing);
   });
@@ -245,7 +245,7 @@ void main() {
     ]);
     expect(find.text('Missed · 2:00 – 2:30 PM'), findsOneWidget);
     // Still ahead: the Up next card, not Missed.
-    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Up next'), findsOneWidget);
     expect(find.text('Pick up Mia'), findsOneWidget);
   });
 
@@ -273,14 +273,14 @@ void main() {
         updatedAt: lastWeek,
       ),
     ]);
-    expect(find.textContaining('LAST WEEK ·'), findsOneWidget);
+    expect(find.textContaining('Last week ·'), findsOneWidget);
     expect(find.text('—'), findsOneWidget); // no task count kept yet
     expect(find.text('voice memo'), findsOneWidget);
     expect(find.text('Nothing spent last week.'), findsOneWidget);
 
     await tester.tap(find.text('Hide'));
     await tester.pump();
-    expect(find.textContaining('LAST WEEK ·'), findsNothing);
+    expect(find.textContaining('Last week ·'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('recap_hidden_v1'), isNotNull);
   });
@@ -414,7 +414,7 @@ void main() {
     expect(find.text('Done'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1200));
     await settle(tester);
-    expect(find.text('ANYTIME'), findsNothing);
+    expect(find.text('Anytime'), findsNothing);
     expect(find.textContaining('2 done · '), findsNothing);
   });
 }

@@ -366,12 +366,11 @@ class _SidebarState extends State<Sidebar> {
   }) {
     final c = context.colors;
     final title = Text(
-      label.toUpperCase(),
+      label,
       style: TextStyle(
-        fontSize: AppType.t10,
+        fontSize: AppType.t12,
         fontWeight: FontWeight.w600,
         color: c.sidebarMuted,
-        letterSpacing: 0.9,
       ),
     );
     return Padding(

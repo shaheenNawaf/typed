@@ -268,12 +268,7 @@ class _ReleaseNotes extends StatelessWidget {
           ),
           child: Text(
             'Typed ${release.version}',
-            style: TextStyle(
-              fontSize: AppType.t11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.9,
-              color: c.muted,
-            ),
+            style: AppType.label(c.fg),
           ),
         ),
         for (final item in release.items)

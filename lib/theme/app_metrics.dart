@@ -1,3 +1,5 @@
+import 'package:flutter/painting.dart';
+
 /// Layout tokens: the 8 px grid (with a 6 px half-step for dense rows),
 /// the three radii, and the type scale. Ad-hoc values in widgets map onto
 /// these instead of inventing new ones.
@@ -32,4 +34,9 @@ class AppType {
   static const double t15 = 15;
   static const double t22 = 22;
   static const double t28 = 28;
+
+  /// Every section label: "Anytime", "Recent", "December". Sentence case,
+  /// never capitals.
+  static TextStyle label(Color color) =>
+      TextStyle(fontSize: t15, fontWeight: FontWeight.w600, color: color);
 }

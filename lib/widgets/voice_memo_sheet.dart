@@ -578,12 +578,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
     padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: AppType.t11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.9,
-        color: context.colors.muted,
-      ),
+      style: AppType.label(context.colors.fg),
     ),
   );
 
@@ -957,7 +952,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                     const SizedBox(height: 8),
                     _sectionLabel(
                       context,
-                      tasks.length == 1 ? 'TASK' : 'TASKS',
+                      tasks.length == 1 ? 'Task' : 'Tasks',
                     ),
                     for (var i = 0; i < tasks.length; i++)
                       _ResultCard(
@@ -978,7 +973,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   ],
                   if (spends.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    _sectionLabel(context, 'MONEY'),
+                    _sectionLabel(context, 'Money'),
                     for (var i = 0; i < spends.length; i++)
                       _ResultCard(
                         key: ValueKey('heard-money-$i'),
@@ -1263,10 +1258,10 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _sectionLabel(context, 'TASKS'),
+                      _sectionLabel(context, 'Tasks'),
                       _taskEditor(context),
                       const SizedBox(height: 10),
-                      _sectionLabel(context, 'MONEY'),
+                      _sectionLabel(context, 'Money'),
                       _spendEditor(context),
                     ],
                   )
@@ -1825,7 +1820,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
         ),
         if (_other.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const HomeLabel('NOT IN THE LIST'),
+          const HomeLabel('Not in the list'),
           for (var i = 0; i < _other.length; i++)
             InkWell(
               borderRadius: BorderRadius.circular(AppRadius.card),

@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Eggs'), findsOneWidget);
     // Done lines fold; an all-done list sinks to one quiet line.
     expect(find.text('Pay rent'), findsNothing);
-    expect(find.text('ALL DONE'), findsOneWidget);
+    expect(find.text('All done'), findsOneWidget);
     expect(find.text('2 done'), findsOneWidget);
     expect(find.text('Passport'), findsNothing);
     // Prose notes are not lists.
@@ -272,7 +272,7 @@ void main() {
     await settle(tester);
 
     expect(find.byType(WorkspaceSheet), findsOneWidget);
-    expect(find.text('SPACES'), findsOneWidget);
+    expect(find.text('Spaces'), findsOneWidget);
     for (final space in ['Meetings', 'Journal', 'Archive', 'Trash']) {
       expect(find.text(space), findsOneWidget, reason: space);
     }

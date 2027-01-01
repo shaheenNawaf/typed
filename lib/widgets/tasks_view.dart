@@ -140,13 +140,8 @@ class _TasksViewState extends State<TasksView> {
                 Padding(
                   padding: const EdgeInsets.only(left: 4, bottom: 8),
                   child: Text(
-                    'ALL DONE',
-                    style: TextStyle(
-                      fontSize: AppType.t11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.9,
-                      color: c.muted,
-                    ),
+                    'All done',
+                    style: AppType.label(c.fg),
                   ),
                 ),
                 for (final (note, items) in finished)

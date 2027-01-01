@@ -33,10 +33,10 @@ void main() {
     await host(tester);
     for (final text in [
       CaptureExample.line,
-      'TASK',
+      'Task',
       'Call Mama',
       'Today · 3:00 PM',
-      'MONEY',
+      'Money',
       'Lunch',
       'Food · Today',
       '₱180',

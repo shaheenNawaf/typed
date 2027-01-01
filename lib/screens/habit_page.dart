@@ -443,14 +443,8 @@ class _Label extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Text(
-      text.toUpperCase(),
-      semanticsLabel: text,
-      style: TextStyle(
-        fontSize: AppType.t11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.9,
-        color: context.colors.muted,
-      ),
+      text,
+      style: AppType.label(context.colors.fg),
     ),
   );
 }

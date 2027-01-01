@@ -191,11 +191,11 @@ class _FinanceDashboardBodyState extends State<FinanceDashboardBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const HomeLabel('RECENT'),
+        const HomeLabel('Recent'),
         _buildRecentTransactions(context),
         if (widget.summary.categories.isNotEmpty) ...[
           const SizedBox(height: 22),
-          const HomeLabel('TOP CATEGORIES'),
+          const HomeLabel('Top categories'),
           _buildCompactCategories(context),
         ],
         if (widget.dailyTotals.length == 14) ...[
@@ -261,7 +261,7 @@ class _FinanceDashboardBodyState extends State<FinanceDashboardBody> {
 
   Widget _buildBudgetHeader(BuildContext context) {
     return HomeLabel(
-      'BUDGETS',
+      'Budgets',
       trailing: widget.onAddBudget == null ? null : 'Add budget',
       trailingIcon: false,
       onTrailingTap: widget.onAddBudget == null
@@ -519,7 +519,7 @@ class SimpleFinanceView extends StatelessWidget {
           const SizedBox(height: 4),
         ],
         HomeLabel(
-          periodName(period).toUpperCase(),
+          periodName(period),
           trailing: mixed ? 'Primary currency' : null,
         ),
         HomeCard(
@@ -585,7 +585,7 @@ class SimpleFinanceView extends StatelessWidget {
         ],
         if (candidates.isNotEmpty || hasBudgets) ...[
           const SizedBox(height: 22),
-          const HomeLabel('BUDGETS'),
+          const HomeLabel('Budgets'),
           HomeCard(
             padding: EdgeInsets.zero,
             child: candidates.isEmpty
@@ -656,7 +656,7 @@ class SimpleFinanceView extends StatelessWidget {
         if (recent.isNotEmpty) ...[
           const SizedBox(height: 22),
           HomeLabel(
-            'RECENT',
+            'Recent',
             trailing: onOpenAdvanced == null ? null : 'See all',
             onTrailingTap: onOpenAdvanced,
             trailingSemantics: 'Open the full finance view',
@@ -2547,7 +2547,7 @@ class _LedgerColumnState extends State<_LedgerColumn> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeLabel(
-          'TRANSACTIONS',
+          'Transactions',
           trailing: canExpand
               ? (_expanded ? 'Show fewer' : 'View all ${entries.length}')
               : null,
@@ -2619,12 +2619,7 @@ class _LedgerColumnState extends State<_LedgerColumn> {
       final day = DateTime(d.year, d.month, d.day);
       groups.putIfAbsent(day, () => []).add(e);
     }
-    final headerStyle = TextStyle(
-      fontSize: AppType.t11,
-      fontWeight: FontWeight.w600,
-      color: context.colors.muted,
-      letterSpacing: 0.9,
-    );
+    final headerStyle = AppType.label(context.colors.fg);
     return [
       for (var i = 0; i < groups.length; i++)
         ..._dayGroup(
@@ -2648,7 +2643,7 @@ class _LedgerColumnState extends State<_LedgerColumn> {
     return [
       Padding(
         padding: EdgeInsets.only(top: isFirst ? 0 : 16, bottom: 8, left: 4),
-        child: Text(dayGroupLabel(day).toUpperCase(), style: headerStyle),
+        child: Text(dayGroupLabel(day), style: headerStyle),
       ),
       // One card per day, rows divided: the same grouped surface the phone
       // and Home use, instead of a stack of separate tiles.
@@ -3028,7 +3023,7 @@ class FinanceWorkspace extends StatelessWidget {
       children: [
         ..._budgetsSection(context, leadingGap: false),
         const SizedBox(height: 22),
-        const HomeLabel('TOP CATEGORIES'),
+        const HomeLabel('Top categories'),
         if (summary.categories.isEmpty)
           Text(
             'No spending in this period.',
@@ -3102,7 +3097,7 @@ class FinanceWorkspace extends StatelessWidget {
     return [
       if (leadingGap) const SizedBox(height: 22),
       HomeLabel(
-        'BUDGETS',
+        'Budgets',
         trailing: onAddBudget == null ? null : 'Add budget',
         trailingIcon: false,
         onTrailingTap: onAddBudget == null

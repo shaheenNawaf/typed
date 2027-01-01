@@ -303,8 +303,8 @@ void main() {
 
     // What was understood shows up as cards before Done.
     expect(find.text('Got it: 1 task, 1 expense'), findsOneWidget);
-    expect(find.text('TASK'), findsOneWidget);
-    expect(find.text('MONEY'), findsOneWidget);
+    expect(find.text('Task'), findsOneWidget);
+    expect(find.text('Money'), findsOneWidget);
     expect(find.text('Call the bank'), findsOneWidget);
     expect(find.textContaining('250'), findsWidgets);
   });
@@ -669,8 +669,8 @@ void main() {
 
     // Review: one list with both halves, labelled.
     expect(find.text('To-do list'), findsOneWidget);
-    expect(find.text('TASKS'), findsOneWidget);
-    expect(find.text('MONEY'), findsOneWidget);
+    expect(find.text('Tasks'), findsOneWidget);
+    expect(find.text('Money'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Call Ate Joy'), findsOneWidget);
     expect(find.widgetWithText(TextField, '180'), findsOneWidget);
     expect(find.widgetWithText(TextField, '250'), findsOneWidget);

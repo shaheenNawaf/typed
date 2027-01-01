@@ -104,7 +104,7 @@ void main() {
           .days
           .addAll(days(3));
       await pump(t, book);
-      expect(find.text('EVENING'), findsOneWidget);
+      expect(find.text('Evening'), findsOneWidget);
       expect(
         find.text('9:30 PM · after dinner · 3-day streak'),
         findsOneWidget,
@@ -116,13 +116,13 @@ void main() {
       expect(find.text('Read'), findsOneWidget);
       await t.pump(const Duration(milliseconds: 1300));
       await settle(t);
-      expect(find.text('EVENING'), findsNothing);
+      expect(find.text('Evening'), findsNothing);
       expect(find.text('Nothing else today'), findsOneWidget);
       expect((await saved()).isDoneOn(today), isTrue);
 
       await t.tap(find.text('Undo'));
       await settle(t);
-      expect(find.text('EVENING'), findsOneWidget);
+      expect(find.text('Evening'), findsOneWidget);
       expect((await saved()).isDoneOn(today), isFalse);
     });
 
@@ -327,7 +327,7 @@ void main() {
       h.checks.add(AutomaticityCheck(today - 1, 6));
       await pump(t, book);
       await open(t, 'Read');
-      expect(find.text('LAST SIX MONTHS'), findsOneWidget);
+      expect(find.text('Last six months'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

@@ -57,13 +57,8 @@ class ContextPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'PAGE DETAILS',
-                    style: TextStyle(
-                      color: c.muted,
-                      fontSize: AppType.t10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.12,
-                    ),
+                    'Page details',
+                    style: AppType.label(c.fg),
                   ),
                 ),
                 IconButton(
@@ -109,13 +104,8 @@ class ContextPanel extends StatelessWidget {
                 if (note.tags.isNotEmpty) ...[
                   const SizedBox(height: 22),
                   Text(
-                    'TAGS',
-                    style: TextStyle(
-                      color: c.muted,
-                      fontSize: AppType.t10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.12,
-                    ),
+                    'Tags',
+                    style: AppType.label(c.fg),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -153,7 +143,7 @@ class ContextPanel extends StatelessWidget {
                 ],
                 if (linkedNotes.isNotEmpty) ...[
                   const SizedBox(height: 24),
-                  _SectionLabel(label: 'LINKED PAGES'),
+                  _SectionLabel(label: 'Linked pages'),
                   const SizedBox(height: 8),
                   ...linkedNotes.map(
                     (linked) => _PageLink(
@@ -166,7 +156,7 @@ class ContextPanel extends StatelessWidget {
                 ],
                 if (backlinks.isNotEmpty) ...[
                   const SizedBox(height: 24),
-                  _SectionLabel(label: 'BACKLINKS'),
+                  _SectionLabel(label: 'Backlinks'),
                   const SizedBox(height: 8),
                   ...backlinks.map(
                     (backlink) => _PageLink(
@@ -316,12 +306,7 @@ class _SectionLabel extends StatelessWidget {
     final c = context.colors;
     return Text(
       label,
-      style: TextStyle(
-        color: c.muted,
-        fontSize: AppType.t10,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.12,
-      ),
+      style: AppType.label(c.fg),
     );
   }
 }

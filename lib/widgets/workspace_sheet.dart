@@ -132,7 +132,7 @@ class WorkspaceSheet extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        _label(context, 'SPACES'),
+        _label(context, 'Spaces'),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -147,7 +147,7 @@ class WorkspaceSheet extends StatelessWidget {
         ),
         if (pinnedNotes.isNotEmpty) ...[
           const SizedBox(height: 24),
-          _label(context, 'PINNED'),
+          _label(context, 'Pinned'),
           for (final note in pinnedNotes)
             _row(
               context,
@@ -158,7 +158,7 @@ class WorkspaceSheet extends StatelessWidget {
         ],
         if (sortedTags.isNotEmpty) ...[
           const SizedBox(height: 24),
-          _label(context, 'TAGS'),
+          _label(context, 'Tags'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -175,12 +175,7 @@ class WorkspaceSheet extends StatelessWidget {
       padding: const EdgeInsets.only(left: 2, bottom: 10),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: AppType.t11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.9,
-          color: c.muted,
-        ),
+        style: AppType.label(c.fg),
       ),
     );
   }

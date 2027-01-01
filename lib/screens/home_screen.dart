@@ -4674,7 +4674,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Recent, before the first note of your own.
   Widget _buildNotesEmpty() {
     return HomeEmptySection(
-      label: 'RECENT',
+      label: 'Recent',
       icon: Icons.edit_note_rounded,
       title: 'No notes yet',
       action: 'Write a note',

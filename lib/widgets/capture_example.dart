@@ -85,7 +85,7 @@ class CaptureExample extends StatelessWidget {
             const SizedBox(height: 8),
             _Result(
               shown: p?.task ?? true,
-              label: 'TASK',
+              label: 'Task',
               cards: [
                 for (var i = 0; i < tasks.length; i++)
                   _CardBody(
@@ -108,7 +108,7 @@ class CaptureExample extends StatelessWidget {
             const SizedBox(height: 4),
             _Result(
               shown: p?.money ?? true,
-              label: 'MONEY',
+              label: 'Money',
               cards: [
                 for (var i = 0; i < spends.length; i++)
                   _CardBody(

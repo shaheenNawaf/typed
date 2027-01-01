@@ -272,7 +272,7 @@ class _TypeSheetState extends State<TypeSheet> {
                           children: [
                             if (tasks.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              _CardLabel(tasks.length == 1 ? 'TASK' : 'TASKS'),
+                              _CardLabel(tasks.length == 1 ? 'Task' : 'Tasks'),
                               for (var i = 0; i < tasks.length; i++)
                                 _ResultCard(
                                   key: ValueKey('typed-task-$i'),
@@ -292,7 +292,7 @@ class _TypeSheetState extends State<TypeSheet> {
                             ],
                             if (spends.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              const _CardLabel('MONEY'),
+                              const _CardLabel('Money'),
                               for (var i = 0; i < spends.length; i++)
                                 _ResultCard(
                                   key: ValueKey('typed-money-$i'),
@@ -321,7 +321,7 @@ class _TypeSheetState extends State<TypeSheet> {
                             ],
                             if (kind == CaptureKind.note) ...[
                               const SizedBox(height: 4),
-                              const _CardLabel('NOTE'),
+                              const _CardLabel('Note'),
                               _ResultCard(
                                 key: const ValueKey('typed-note'),
                                 index: 0,
@@ -409,7 +409,7 @@ class _TypeSheetState extends State<TypeSheet> {
   }
 }
 
-/// The small capitals over a group of result cards.
+/// The label over a group of result cards.
 class _CardLabel extends StatelessWidget {
   final String text;
 
@@ -420,12 +420,7 @@ class _CardLabel extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: AppType.t11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.9,
-        color: context.colors.muted,
-      ),
+      style: AppType.label(context.colors.fg),
     ),
   );
 }

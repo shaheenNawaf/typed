@@ -136,10 +136,10 @@ void main() {
     // Capture lives behind +, not on the page.
     expect(find.text('What’s on your mind?'), findsNothing);
     // Nothing dated: undated tasks wait under Anytime.
-    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Anytime'), findsOneWidget);
     expect(find.text('buy milk'), findsOneWidget);
     // Recent pages: notes and lists, never the money ledger.
-    expect(find.text('RECENT'), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
     expect(find.text('Welcome to Typed'), findsOneWidget);
     expect(find.text('1 of 2 done'), findsOneWidget);
     expect(find.text('Travel budget'), findsNothing);
@@ -151,13 +151,13 @@ void main() {
     // Today's spending hangs under the now line.
     expect(find.textContaining('₱180 spent · '), findsOneWidget);
     for (final gone in [
-      'PINNED',
-      'JUMP BACK IN',
-      'WRITING',
-      'QUICK ACTIONS',
-      'NEXT UP',
-      'THIS MONTH',
-      'UNTIL PAYDAY',
+      'Pinned',
+      'Jump back in',
+      'Writing',
+      'Quick actions',
+      'Next up',
+      'This month',
+      'Until payday',
     ]) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
@@ -172,7 +172,7 @@ void main() {
 
     expect(find.byType(Sidebar), findsOneWidget);
     expect(find.byType(MobileNav), findsNothing);
-    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Anytime'), findsOneWidget);
     expect(find.textContaining(RegExp(r'₱180 spent$')), findsOneWidget);
     // "New page" lives in the sidebar; Home adds no second create control.
     expect(
@@ -294,7 +294,7 @@ void main() {
       ),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('ANYTIME'), findsOneWidget);
+    expect(find.text('Anytime'), findsOneWidget);
     expect(find.text('Buy eggs'), findsOneWidget);
     // Its list's name is its meta line (Recent lists the list too).
     expect(find.text('Errands'), findsWidgets);
@@ -516,7 +516,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('RECENT'), findsNothing);
+    expect(find.text('Recent'), findsNothing);
     expect(find.byType(MobileNav), findsNothing);
   });
 
@@ -537,7 +537,7 @@ void main() {
     // in a status-listener setState that lands on the next pump.
     await tester.pump();
 
-    expect(find.text('RECENT'), findsNothing);
+    expect(find.text('Recent'), findsNothing);
     expect(find.byType(Editor), findsOneWidget);
   });
 
@@ -649,17 +649,17 @@ void main() {
       ),
     ]);
     await pumpHome(tester, surface: const Size(390, 844));
-    expect(find.text('PAYDAY'), findsOneWidget);
+    expect(find.text('Payday'), findsOneWidget);
     expect(find.textContaining('₱1,180 kept'), findsOneWidget);
     expect(find.text('₱8,820 of ₱10,000 · most on Food'), findsOneWidget);
     // The summary stands in for the countdown on payday.
-    expect(find.text('UNTIL PAYDAY'), findsNothing);
+    expect(find.text('Until payday'), findsNothing);
 
     await tester.ensureVisible(find.text('Later'));
     await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('PAYDAY'), findsNothing);
+    expect(find.text('Payday'), findsNothing);
     expect(find.textContaining('₱10,000 left'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('payday_card_seen_v1'), isNotNull);

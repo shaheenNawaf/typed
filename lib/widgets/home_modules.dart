@@ -50,16 +50,11 @@ class HomeLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final style = TextStyle(
-      fontSize: AppType.t11,
-      fontWeight: FontWeight.w600,
-      color: c.muted,
-      letterSpacing: 0.9,
-    );
-    final trailingStyle = style.copyWith(
+    final style = AppType.label(c.fg);
+    final trailingStyle = TextStyle(
       fontSize: AppType.t12,
       fontWeight: FontWeight.w500,
-      letterSpacing: 0,
+      color: c.muted,
     );
     Widget? end;
     if (onTrailingTap != null) {
@@ -107,17 +102,14 @@ class HomeLabel extends StatelessWidget {
                 children: [
                   Text(
                     text,
-                    style: style.copyWith(color: c.fg),
+                    style: style,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (caption != null)
                     Text(
                       caption!,
-                      style: style.copyWith(
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.4,
-                      ),
+                      style: trailingStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -348,7 +340,7 @@ class _HomeWeekStripState extends State<HomeWeekStrip> {
           child: Column(
             children: [
               Text(
-                kWeekdayNamesShort[d.day.weekday - 1].toUpperCase(),
+                kWeekdayNamesShort[d.day.weekday - 1],
                 style: TextStyle(
                   fontSize: AppType.t10 * 1.15,
                   fontWeight: FontWeight.w600,
@@ -543,7 +535,7 @@ class HomePaydayEmpty extends StatelessWidget {
       children: [
         if (toReview > 0)
           HomeLabel(
-            'UNTIL PAYDAY',
+            'Until payday',
             trailing: '$toReview to review',
             trailingIcon: false,
             onTrailingTap: onReview,
@@ -750,13 +742,8 @@ class HomeTaskRows extends StatelessWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(18, children.isEmpty ? 10 : 12, 18, 2),
             child: Text(
-              kTodayGroupNames[group]!.toUpperCase(),
-              style: TextStyle(
-                fontSize: AppType.t11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-                color: c.muted,
-              ),
+              kTodayGroupNames[group]!,
+              style: AppType.label(c.fg),
             ),
           ),
         );
@@ -891,7 +878,7 @@ class HomeRecent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeLabel(
-          'RECENT',
+          'Recent',
           trailing: 'All notes',
           onTrailingTap: onViewAll,
           trailingSemantics: 'See all notes',
@@ -1006,7 +993,7 @@ class HomeTomorrow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeLabel(
-          'TOMORROW · ${weekdayName(day.weekday).toUpperCase()}',
+          'Tomorrow · ${weekdayName(day.weekday)}',
           trailing: 'All tasks',
           onTrailingTap: onViewAll,
           trailingSemantics: 'See all tasks',
@@ -1155,7 +1142,7 @@ class HomePaydaySummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeLabel(
-          'PAYDAY',
+          'Payday',
           trailing: 'Money',
           onTrailingTap: onOpen,
           trailingSemantics: 'Open Finance',
@@ -1334,7 +1321,7 @@ class HomeWeekRecap extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeLabel(
-          'LAST WEEK · ${range.toUpperCase()}',
+          'Last week · $range',
           trailing: 'Hide',
           onTrailingTap: onHide,
           trailingSemantics: 'Hide until next week',

@@ -33,10 +33,10 @@ has none.
 |---|---|---|
 | `AppType.t28` | 28 / 700, −0.5 tracking | The page title: "Thursday", "Notes", "Tasks", "Finance". One per screen. |
 | `AppType.t22` | 22 / 600, −0.3 | The Up next title, sheet titles, big amounts |
-| `AppType.t15` | 15 / 500 (600 for amounts) | Row titles, the money line |
+| `AppType.t15` | 15 / 500 (600 for amounts and labels) | Row titles, the money line, section labels: Anytime, Recent, December. Sentence case, never capitals (chosen 2027-01-01): `AppType.label` |
 | `AppType.t13_5` | 13.5 / 400 | Supporting lines: "Free until 2:00 PM", done lines, buttons |
 | `AppType.t12` | 12 / 400, tabular figures | Times, dates, meta above a title |
-| `AppType.t11` | 11 / 600, +0.08em, caps | Section labels: ANYTIME, AFTERNOON, RECENT |
+| `AppType.t11` | 11 | Small print inside charts and rows |
 | `AppType.t10` | 10 | Badges only |
 
 Weights: 700 only for the page title, 600 for amounts and labels, 500 for task titles,
@@ -117,7 +117,7 @@ delete), but the same feel.
 time range, title in t22 / 600, Done (accent) and Tomorrow (outline). Finishing it glows
 the next task in. The countdown appears only here.
 
-**Sections.** ANYTIME, MORNING, AFTERNOON, EVENING labels in t11 with an icon and a count
+**Sections.** Anytime, Morning, Afternoon, Evening labels (`AppType.label`) with an icon and a count
 chip. They never need a tap: no chevrons, no folding.
 
 **Now line.** An accent pill "10:20" on the spine with "Free until 2:00 PM" (t13.5) and
@@ -171,20 +171,20 @@ add. Confirming drops the cards, shrinks the sheet back into +, and lands the ne
 with a glow while the others make room.
 
 **Typing sheet.** What + → Task opens: the voice sheet with a keyboard. The typed line is
-large and lights up the same way; "Got it: 1 task, 1 expense" on top; MONEY, TASK and NOTE
+large and lights up the same way; "Got it: 1 task, 1 expense" on top; Money, Task and Note
 cards show what will be saved; × / the kinds / ✓ sit on the bottom row. The line sorts
 itself with written rules, not the model. No outlined capture box anywhere.
 
 ## 7. Home, top to bottom (locked)
 
 1. Top bar: `t.` and a Search pill.
-2. "Thursday" (t28) with "DECEMBER" (t11 caps) on the right, and a ••• that folds the week.
+2. "Thursday" (t28) with "December" on the right, and a ••• that folds the week.
 3. The week strip (weekday t11, dates t15 / 600, dots for what's on each day).
 4. The money line.
 5. The now line, then spending.
-6. UP NEXT card.
-7. ANYTIME, MORNING, AFTERNOON, EVENING, each with its done line; a part that is all done
+6. Up next card.
+7. Anytime, Morning, Afternoon, Evening, each with its done line; a part that is all done
    is gone. Habits due today sit among the tasks: the week's ring in place of the capsule,
    a + in place of the check when they are counted.
-8. RECENT (3 latest notes, lists and voice memos).
+8. Recent (3 latest notes, lists and voice memos).
 9. The dock and the + button.

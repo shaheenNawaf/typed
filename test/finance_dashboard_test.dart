@@ -351,10 +351,10 @@ void main() {
     expect(find.text('Income'), findsNothing);
     expect(find.text('Expenses'), findsNothing);
     expect(find.text('Net'), findsNothing);
-    expect(find.text('TRANSACTIONS'), findsNothing);
+    expect(find.text('Transactions'), findsNothing);
     expect(find.text('Last 14 days'), findsNothing);
-    expect(find.text('TOP CATEGORIES'), findsNothing);
-    expect(find.text('BUDGETS'), findsNothing);
+    expect(find.text('Top categories'), findsNothing);
+    expect(find.text('Budgets'), findsNothing);
 
     expect(find.text('All'), findsNothing);
     expect(find.text('Month'), findsNothing);
@@ -379,11 +379,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('No transactions yet'), findsOneWidget);
-    expect(find.text('BUDGETS'), findsOneWidget);
+    expect(find.text('Budgets'), findsOneWidget);
     expect(find.text('Add budget'), findsOneWidget);
 
-    expect(find.text('TRANSACTIONS'), findsNothing);
-    expect(find.text('TOP CATEGORIES'), findsNothing);
+    expect(find.text('Transactions'), findsNothing);
+    expect(find.text('Top categories'), findsNothing);
   });
 
   testWidgets('zero transactions ever hides the budgets block when there are none',
@@ -401,7 +401,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('No transactions yet'), findsOneWidget);
-    expect(find.text('BUDGETS'), findsNothing);
+    expect(find.text('Budgets'), findsNothing);
     expect(find.text('No budgets yet. Add one to track spending against a limit.'), findsNothing);
   });
 
@@ -667,15 +667,15 @@ void main() {
     ))));
     await tester.pump();
 
-    expect(find.text('TODAY · ${dayLabel(today).toUpperCase()}'), findsOneWidget);
+    expect(find.text('Today · ${dayLabel(today)}'), findsOneWidget);
     expect(
-      find.text('YESTERDAY · ${dayLabel(yesterday).toUpperCase()}'),
+      find.text('Yesterday · ${dayLabel(yesterday)}'),
       findsOneWidget,
     );
     expect(
       find.text(
-        '${kWeekdayNamesShort[threeDaysAgo.weekday - 1].toUpperCase()}'
-        ' · ${dayLabel(threeDaysAgo).toUpperCase()}',
+        '${kWeekdayNamesShort[threeDaysAgo.weekday - 1]}'
+        ' · ${dayLabel(threeDaysAgo)}',
       ),
       findsOneWidget,
     );
@@ -746,8 +746,8 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    final budgetsTop = tester.getTopLeft(find.text('BUDGETS')).dy;
-    final catsTop = tester.getTopLeft(find.text('TOP CATEGORIES')).dy;
+    final budgetsTop = tester.getTopLeft(find.text('Budgets')).dy;
+    final catsTop = tester.getTopLeft(find.text('Top categories')).dy;
     expect(budgetsTop, lessThan(catsTop));
     await tester.binding.setSurfaceSize(null);
   });
