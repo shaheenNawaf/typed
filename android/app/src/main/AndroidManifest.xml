@@ -130,6 +130,23 @@
         </receiver>
 
         <receiver
+            android:name=".HabitsWidget"
+            android:exported="true"
+            android:label="@string/widget_label_habits">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_habits_info"/>
+        </receiver>
+
+        <!-- Habit taps from the widget, a reminder's buttons and its alarm. -->
+        <receiver
+            android:name=".HabitActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".TodoListWidget"
             android:exported="true"
             android:label="@string/widget_label_todo">

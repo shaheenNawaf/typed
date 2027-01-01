@@ -17,6 +17,12 @@ class WidgetBootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIME_CHANGED ||
             intent.action == Intent.ACTION_TIMEZONE_CHANGED
         ) {
+            // A new clock or time zone moves every reminder.
+            if (intent.action == Intent.ACTION_TIME_CHANGED ||
+                intent.action == Intent.ACTION_TIMEZONE_CHANGED
+            ) {
+                HabitReminders.sync(context, restart = true)
+            }
             WidgetHelper.refreshAll(context)
         }
     }

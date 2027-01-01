@@ -120,11 +120,17 @@ class MainActivity : FlutterActivity() {
                             )
                         }
                     }
+                    WidgetHelper.VERB_HABIT_OPEN ->
+                        if (id != null) pendingIntents.addLast("habit:$id")
                     else -> {
                         if (id != null) pendingIntents.addLast("open:$id")
                     }
                 }
             }
+            WidgetHelper.ACTION_HABIT ->
+                intent.getStringExtra(WidgetHelper.EXTRA_NOTE_ID)
+                    ?.let { pendingIntents.addLast("habit:$it") }
+            WidgetHelper.ACTION_NEW_HABIT -> pendingIntents.addLast("newHabit")
             WidgetHelper.ACTION_EXPENSE -> pendingIntents.addLast("expense")
             WidgetHelper.ACTION_INCOME -> pendingIntents.addLast("income")
             WidgetHelper.ACTION_FINANCE -> pendingIntents.addLast("finance")

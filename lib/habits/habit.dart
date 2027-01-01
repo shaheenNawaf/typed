@@ -55,6 +55,12 @@ class Habit {
   /// Times of day as "HH:mm".
   List<String> remindTimes;
 
+  /// Whether those times ring.
+  bool remind;
+
+  /// Keep ringing even though the habit runs on its own.
+  bool remindAnyway;
+
   /// The user's own "when/where" ("after morning coffee"). Reminders lead
   /// with it so they read as the user's plan, not a generic ping.
   String cue;
@@ -94,6 +100,8 @@ class Habit {
     List<int>? customDays,
     this.timesPerWeek = 3,
     List<String>? remindTimes,
+    this.remind = false,
+    this.remindAnyway = false,
     this.cue = '',
     this.sortOrder = 0,
     required this.createdAt,
@@ -111,6 +119,9 @@ class Habit {
 
   /// The amount that makes a day done; never less than one.
   int get goal => target < 1 ? 1 : target;
+
+  /// [icon] is an emoji (Trackd's) rather than a drawn one.
+  bool get hasEmoji => icon.isNotEmpty && icon.runes.every((r) => r > 127);
 
   bool get isCounted => target > 1;
   bool get isArchived => archivedAt > 0;
@@ -180,6 +191,10 @@ class Habit {
   bool remindersFaded(int today) =>
       AutomaticityMath.remindersFaded(checks, lapseLength(today));
 
+  /// Reminders are on but quiet, as the habit runs on its own.
+  bool remindersRest(int today) =>
+      remind && !remindAnyway && remindersFaded(today);
+
   bool isCheckDue(int today) =>
       checkPutOff != today &&
       AutomaticityMath.isCheckDue(firstDone, checks, today);
@@ -193,6 +208,8 @@ class Habit {
     if (customDays.isNotEmpty) 'customDays': customDays,
     'timesPerWeek': timesPerWeek,
     if (remindTimes.isNotEmpty) 'remindTimes': remindTimes,
+    if (remind) 'remind': true,
+    if (remindAnyway) 'remindAnyway': true,
     if (cue.isNotEmpty) 'cue': cue,
     'sortOrder': sortOrder,
     'createdAt': createdAt,
@@ -221,6 +238,8 @@ class Habit {
     remindTimes: [
       for (final t in json['remindTimes'] as List? ?? const []) t as String,
     ],
+    remind: json['remind'] as bool? ?? false,
+    remindAnyway: json['remindAnyway'] as bool? ?? false,
     cue: json['cue'] as String? ?? '',
     sortOrder: json['sortOrder'] as int? ?? 0,
     createdAt: json['createdAt'] as int? ?? todayEpochDay(),

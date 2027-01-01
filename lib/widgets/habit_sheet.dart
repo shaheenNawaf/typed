@@ -7,6 +7,10 @@ class HabitDraft {
 
   /// "HH:mm", null for any time.
   final String? time;
+  final bool remind;
+
+  /// Switched on for a habit that runs on its own.
+  final bool remindAnyway;
   final HabitFrequency frequency;
   final List<int> customDays;
   final int timesPerWeek;
@@ -17,6 +21,8 @@ class HabitDraft {
     required this.name,
     this.cue = '',
     this.time,
+    this.remind = false,
+    this.remindAnyway = false,
     this.frequency = HabitFrequency.daily,
     this.customDays = const [],
     this.timesPerWeek = 3,
@@ -101,6 +107,11 @@ class _HabitSheetState extends State<HabitSheet> {
 
   _Slot? _editing;
   late String? _time = widget.habit?.remindTimes.firstOrNull;
+  late bool _remind = widget.habit?.remind ?? false;
+  late bool _remindAnyway = widget.habit?.remindAnyway ?? false;
+  late final bool _automatic =
+      widget.habit?.remindersFaded(todayEpochDay()) ?? false;
+  bool get _resting => _remind && _automatic && !_remindAnyway;
   late var _frequency = widget.habit?.frequency ?? HabitFrequency.daily;
   late final _days = {...?widget.habit?.customDays};
   late var _times = widget.habit?.timesPerWeek ?? 3;
@@ -171,7 +182,59 @@ class _HabitSheetState extends State<HabitSheet> {
     );
     if (picked == null || !mounted) return;
     String two(int n) => n.toString().padLeft(2, '0');
-    setState(() => _time = '${two(picked.hour)}:${two(picked.minute)}');
+    setState(() {
+      // A time picked for the first time is one to be reminded at.
+      if (_time == null) _remind = HabitWidget.canRemind;
+      _time = '${two(picked.hour)}:${two(picked.minute)}';
+    });
+  }
+
+  void _setRemind(bool on) {
+    HapticFeedback.selectionClick();
+    if (on && _time == null) {
+      _pickTime();
+      return;
+    }
+    setState(() {
+      _remind = on;
+      _remindAnyway = on && _automatic;
+    });
+  }
+
+  Widget _reminder(BuildContext context) {
+    final c = context.colors;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => _setRemind(!_remind || _resting),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Icon(
+                _resting
+                    ? Icons.notifications_paused_outlined
+                    : Icons.notifications_none_rounded,
+                size: 22,
+                color: _remind && !_resting ? c.accent : c.muted,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _resting ? 'You do this on your own now' : 'Remind me',
+                  style: TextStyle(
+                    fontSize: AppType.t15,
+                    fontWeight: FontWeight.w500,
+                    color: c.fg,
+                  ),
+                ),
+              ),
+              Switch(value: _remind && !_resting, onChanged: _setRemind),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _setFrequency(HabitFrequency f) {
@@ -217,6 +280,8 @@ class _HabitSheetState extends State<HabitSheet> {
         name: upperFirst(name),
         cue: _text(_Slot.cue),
         time: _time,
+        remind: _remind && _time != null,
+        remindAnyway: _remindAnyway,
         frequency: _frequency,
         customDays: _days.toList()..sort(),
         timesPerWeek: _times,
@@ -297,7 +362,10 @@ class _HabitSheetState extends State<HabitSheet> {
                 label: 'Any time',
                 child: InkResponse(
                   radius: 18,
-                  onTap: () => setState(() => _time = null),
+                  onTap: () => setState(() {
+                    _time = null;
+                    _remind = false;
+                  }),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 2, 4),
                     child: Icon(Icons.close_rounded, size: 18, color: c.muted),
@@ -493,6 +561,10 @@ class _HabitSheetState extends State<HabitSheet> {
                       ),
                       const SizedBox(height: 20),
                       _stepper(context),
+                      if (HabitWidget.canRemind) ...[
+                        const SizedBox(height: 12),
+                        _reminder(context),
+                      ],
                       const SizedBox(height: 8),
                     ],
                   ),

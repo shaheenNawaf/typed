@@ -91,7 +91,7 @@
             android:gravity="center"
             android:maxLines="1"
             android:text="@string/widget_add_expense"
-            android:textColor="@color/widget_accent"
+            android:textColor="@color/widget_expense"
             android:textSize="12sp" />
 
         <TextView
@@ -132,7 +132,7 @@
             android:layout_height="16dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_plus"
-            android:tint="@android:color/white" />
+            android:tint="@color/widget_on_accent" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -140,7 +140,7 @@
             android:layout_marginStart="8dp"
             android:fontFamily="sans-serif-medium"
             android:text="@string/widget_new_note"
-            android:textColor="@android:color/white"
+            android:textColor="@color/widget_on_accent"
             android:textSize="14sp" />
     </LinearLayout>
 

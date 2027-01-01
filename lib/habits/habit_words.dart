@@ -199,6 +199,26 @@ String habitTodayMeta(Habit habit, int today) {
       : upperFirst(parts.join(' · '));
 }
 
+/// A reminder leads with the plan: "After dinner, read 10 pages".
+String reminderTitle(Habit habit) {
+  final cue = cuePhrase(habit.cue);
+  return cue.isEmpty ? habit.name : '$cue, ${lowerFirst(habit.name)}';
+}
+
+/// The button that counts one more: "Add a glass" for "glasses".
+String addWords(String unit) {
+  final many = unit.trim();
+  final one = many.length > 3 && many.endsWith('ies')
+      ? '${many.substring(0, many.length - 3)}y'
+      : RegExp(r'(?:ss|ch|sh|x)es$').hasMatch(many)
+      ? many.substring(0, many.length - 2)
+      : many.endsWith('s') && !many.endsWith('ss')
+      ? many.substring(0, many.length - 1)
+      : many;
+  if (one.isEmpty || one == 'time') return 'Add one';
+  return 'Add ${RegExp(r'^(?:[aeio]|hour)', caseSensitive: false).hasMatch(one) ? 'an' : 'a'} $one';
+}
+
 /// "Wednesday made up", when being done on [today] repaired a missed day.
 String? repairedWords(Habit habit, int today) {
   if (habit.isWeekly) return null;

@@ -74,6 +74,48 @@ void main() {
     expect(money['budget'], 1000000);
     expect(money['spent'], 25000);
     expect(money['next'], greaterThan(today));
+
+    final latest = (jsonDecode(prefs.getString('widget_money_latest_v1')!) as List)
+        .cast<Map<String, dynamic>>();
+    expect(latest.single['name'], 'Food');
+    expect(latest.single['text'], '₱250');
+    expect(latest.single['day'], today);
+  });
+
+  test('latest expenses: newest first, no income, no later days', () async {
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime.now();
+    MoneyEntry e(String id, int daysAgo, {String type = 'expense', String? cur}) =>
+        MoneyEntry(
+          id: id,
+          amount: 1050,
+          category: id,
+          date: DateTime(now.year, now.month, now.day - daysAgo),
+          type: type,
+          currency: cur ?? 'PHP',
+        );
+    await NoteStorage().save([
+      Note(
+        id: 'f',
+        title: 'Money',
+        content: '',
+        tags: const [],
+        type: 'expense',
+        currency: 'PHP',
+        amounts: [
+          e('old', 3),
+          e('first', 0),
+          e('second', 0),
+          e('pay', 0, type: 'income'),
+          e('later', -2),
+        ],
+      ),
+    ]);
+    final prefs = await SharedPreferences.getInstance();
+    final latest = (jsonDecode(prefs.getString('widget_money_latest_v1')!) as List)
+        .cast<Map<String, dynamic>>();
+    expect(latest.map((l) => l['name']), ['second', 'first', 'old']);
+    expect(latest.first['text'], '₱10.50');
   });
 
   test('no money and no budget: no money row', () async {

@@ -203,3 +203,20 @@ itself with written rules, not the model. No outlined capture box anywhere.
    a + in place of the check when they are counted.
 8. Recent (3 latest notes, lists and voice memos).
 9. The dock and the + button.
+
+## 8. Widgets and reminders (Android)
+
+- Widgets use the app's violet accent; red only means over budget.
+- Every widget carries the `t.` mark once, small: beside the tiles, in the corner of the week,
+  as the button on Money.
+- **Habits.** Short: tiles to tap, lit in the habit's colour when done. Taller: the week, one
+  row a habit with its name, in true squares (never stretched), 20 in from every side. Names get the width they need.
+  It starts at the top; more height shows more habits, then a New habit box fills the rest.
+- **Today.** Tasks and habits only: no day or count line, no money.
+- **Money.** The card is the budget: bright green for the share left, draining as it is
+  spent; red only when over. Short or two by two, the whole widget is the card; taller, the
+  card sits on top and the latest expenses below it. Typed's logo is the button that adds an
+  expense. What is left in total shows only when wider than four cells. An amount shrinks to
+  fit; it is never cut short.
+- **Reminders.** The cue first ("After dinner, read 10 pages"), then one true line or none.
+  No guilt. Nothing once it's done.

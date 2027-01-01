@@ -12,6 +12,7 @@ import '../habits/habit_dates.dart';
 import '../habits/habit_hue.dart';
 import '../habits/habit_insights.dart';
 import '../habits/habit_words.dart';
+import '../habits/habit_widget.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_metrics.dart';
 import '../theme/app_motion.dart';

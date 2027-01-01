@@ -19,6 +19,8 @@ object WidgetHelper {
     const val ACTION_EXPENSE = "com.z4yed.typed.ACTION_EXPENSE"
     const val ACTION_INCOME = "com.z4yed.typed.ACTION_INCOME"
     const val ACTION_FINANCE = "com.z4yed.typed.ACTION_FINANCE"
+    const val ACTION_NEW_HABIT = "com.z4yed.typed.ACTION_NEW_HABIT"
+    const val ACTION_HABIT = "com.z4yed.typed.ACTION_HABIT"
     const val ACTION_TOGGLE = "com.z4yed.typed.ACTION_TOGGLE"
     const val ACTION_DAY_ROLLOVER = "com.z4yed.typed.ACTION_DAY_ROLLOVER"
 
@@ -33,6 +35,11 @@ object WidgetHelper {
     const val ACTION_WIDGET_DISPATCH = "com.z4yed.typed.ACTION_WIDGET_DISPATCH"
     const val VERB_OPEN = "open"
     const val VERB_TOGGLE = "toggle"
+
+    /** A habit's check and its row on the Today widget; the id travels in
+     *  [EXTRA_NOTE_ID]. */
+    const val VERB_HABIT_TAP = "habitTap"
+    const val VERB_HABIT_OPEN = "habitOpen"
     const val EXTRA_VERB = "verb"
     const val EXTRA_NOTE_ID = "noteId"
     const val EXTRA_TODO_TEXT = "todoText"
@@ -81,6 +88,12 @@ object WidgetHelper {
         3,
     )
 
+    fun newHabitIntent(context: Context): PendingIntent = actionIntent(
+        context,
+        ACTION_NEW_HABIT,
+        10,
+    )
+
     fun financeIntent(context: Context): PendingIntent = actionIntent(
         context,
         ACTION_FINANCE,
@@ -115,6 +128,10 @@ object WidgetHelper {
         .putExtra(EXTRA_TODO_TEXT, todoText)
         .putExtra(EXTRA_TODO_DONE, done)
 
+    fun habitRowFillInIntent(verb: String, id: String): Intent = Intent()
+        .putExtra(EXTRA_VERB, verb)
+        .putExtra(EXTRA_NOTE_ID, id)
+
     private fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -141,6 +158,7 @@ object WidgetHelper {
      */
     fun refreshAll(context: Context) {
         scheduleDayRollover(context)
+        HabitReminders.sync(context)
         updateNonCollectionWidgets(context)
         updateCollectionWidgetHeaders(context)
         notifyCollectionDataChanged(context, RecentNotesWidget::class.java, R.id.widget_recent_list)
@@ -158,10 +176,32 @@ object WidgetHelper {
      * collection lists still re-bind on the viewDataChanged call.
      */
     fun refreshWhileForeground(context: Context) {
+        HabitReminders.sync(context)
         updateNonCollectionWidgets(context)
         notifyCollectionDataChanged(context, RecentNotesWidget::class.java, R.id.widget_recent_list)
         notifyCollectionDataChanged(context, TodoListWidget::class.java, R.id.widget_todo_list)
         notifyCollectionDataChanged(context, TodayWidget::class.java, R.id.widget_today_list)
+    }
+
+    /** What a habit ticked outside the app changes. */
+    fun refreshHabits(context: Context) {
+        HabitReminders.sync(context)
+        updateAll(context, HabitsWidget::class.java, HabitsWidget::updateWidget)
+        notifyCollectionDataChanged(context, TodayWidget::class.java, R.id.widget_today_list)
+    }
+
+    /** The widget's size in dp as (width, height), or null before the host
+     *  reports it. Portrait is the narrow width and the tall height. */
+    fun sizeDp(context: Context, manager: AppWidgetManager, id: Int): Pair<Int, Int>? {
+        val options = manager.getAppWidgetOptions(id)
+        val landscape = context.resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val width = options.getInt(
+            if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+        )
+        val height = heightDp(context, manager, id) ?: return null
+        return if (width > 0) width to height else null
     }
 
     /**
@@ -212,7 +252,17 @@ object WidgetHelper {
         alarms.set(AlarmManager.RTC, next.timeInMillis, pending)
     }
 
+    private fun updateAll(
+        context: Context,
+        provider: Class<out AppWidgetProvider>,
+        update: (Context, AppWidgetManager, Int) -> Unit,
+    ) {
+        val mgr = AppWidgetManager.getInstance(context)
+        mgr.getAppWidgetIds(ComponentName(context, provider)).forEach { update(context, mgr, it) }
+    }
+
     private fun updateNonCollectionWidgets(context: Context) {
+        updateAll(context, HabitsWidget::class.java, HabitsWidget::updateWidget)
         val mgr = AppWidgetManager.getInstance(context)
         for (id in mgr.getAppWidgetIds(ComponentName(context, QuickCaptureWidget::class.java))) {
             QuickCaptureWidget.updateWidget(context, mgr, id)

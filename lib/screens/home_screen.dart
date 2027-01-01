@@ -10,6 +10,7 @@ import '../habits/habit.dart';
 import '../habits/habit_book.dart';
 import '../habits/habit_dates.dart';
 import '../habits/habit_storage.dart';
+import '../habits/habit_widget.dart';
 import '../habits/habit_words.dart' show grouped;
 import '../habits/trackd_import.dart';
 import '../home/spent_today.dart';
@@ -325,6 +326,7 @@ class _HomeScreenState extends State<HomeScreen>
         unawaited(_drainWidgetToggles().then(
           (_) => _storage.refreshWidgets(notes).catchError((_) {}),
         ));
+        unawaited(_drainHabitTaps());
       }
       _consumePendingAction();
     } else if (state == AppLifecycleState.paused ||
@@ -605,12 +607,23 @@ class _HomeScreenState extends State<HomeScreen>
       _quickAddIncome();
     } else if (intentAction == 'finance') {
       _setFilter('finance');
+    } else if (intentAction == 'newHabit') {
+      // The free space under the Habits widget's week.
+      if (_habits != null) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        _newHabit();
+      }
+    } else if (intentAction.startsWith('habit:')) {
+      // A reminder, or a habit's row on the Today widget.
+      final id = intentAction.substring(6);
+      final habit = _habits?.active.where((h) => h.id == id).firstOrNull;
+      if (habit != null) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        _openHabit(habit, from: 'Home');
+      }
     } else if (intentAction.startsWith('open:')) {
       final id = intentAction.substring(5);
-      if (id == '__finance__') {
-        // The Today widget's money row.
-        _handleIntentAction('finance');
-      } else if (notes.any((n) => n.id == id)) {
+      if (notes.any((n) => n.id == id)) {
         _selectNote(id);
       }
     } else if (intentAction.startsWith('toggle:')) {
@@ -883,13 +896,39 @@ class _HomeScreenState extends State<HomeScreen>
         DateTime.now().millisecondsSinceEpoch - Duration.millisecondsPerDay,
       );
       if (swept > 0) await _habitStorage.save(book);
+      if (await HabitWidget.drain(book)) await _habitStorage.save(book);
       if (mounted) setState(() => _habits = book);
+      await HabitWidget.push(book, _habitToday);
     } on HabitStorageException {
       _showSnackBar(
         'Your habits couldn’t be read. They were left as they are.',
         error: true,
       );
     }
+  }
+
+  /// Habits ticked on a widget or a reminder while the app was away.
+  Future<void> _drainHabitTaps() async {
+    final book = _habits;
+    if (book == null) return;
+    final changed = await HabitWidget.drain(book);
+    if (!mounted) return;
+    if (changed) {
+      setState(() {});
+      _habitsChanged.value++;
+      _saveHabits();
+    } else {
+      // A new day, or an update that changed what is handed over.
+      await HabitWidget.push(book, _habitToday);
+    }
+  }
+
+  Future<void> _allowReminders() async {
+    if (await NotificationService.instance.requestPermission()) return;
+    _showSnackBar(
+      'Notifications are blocked. Allow them for Typed in system settings.',
+      error: true,
+    );
   }
 
   void _changeHabits(void Function(HabitBook book) change) {
@@ -906,6 +945,7 @@ class _HomeScreenState extends State<HomeScreen>
     _habitStorage.save(book).catchError((Object error) {
       _showSnackBar('Could not save to storage: $error', error: true);
     });
+    unawaited(HabitWidget.push(book, _habitToday));
   }
 
   /// The ring: one more of a counted habit, otherwise done or not done.
@@ -992,6 +1032,7 @@ class _HomeScreenState extends State<HomeScreen>
           name: d.name,
           cue: d.cue,
           remindTimes: [?d.time],
+          remind: d.remind,
           frequency: d.frequency,
           customDays: d.customDays,
           timesPerWeek: d.timesPerWeek,
@@ -1004,6 +1045,7 @@ class _HomeScreenState extends State<HomeScreen>
         'Habit added',
         onUndo: () => _changeHabits((book) => book.delete(habit)),
       );
+      if (d.remind) _allowReminders();
     },
     onOtherKind: (kind, text) => _openQuickAdd(text: text, kind: kind),
   );
@@ -1011,18 +1053,24 @@ class _HomeScreenState extends State<HomeScreen>
   void _editHabit(Habit habit) => HabitSheet.show(
     context,
     habit: habit,
-    onSave: (d) => _changeHabits((book) {
+    onSave: (d) {
+      final asks = d.remind && !habit.remind;
+      _changeHabits((book) {
       habit
         ..name = d.name
         ..cue = d.cue
         // The sheet shows the first time; any others stay.
         ..remindTimes = [?d.time, ...habit.remindTimes.skip(1)]
+        ..remind = d.remind
+        ..remindAnyway = d.remindAnyway
         ..frequency = d.frequency
         ..customDays = d.customDays
         ..timesPerWeek = d.timesPerWeek
         ..unit = d.unit;
       book.setTarget(habit, d.target);
-    }),
+    });
+      if (asks) _allowReminders();
+    },
     onDelete: () {
       _changeHabits((book) => book.delete(habit));
       _showSnackBar(
@@ -1200,6 +1248,7 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() => _habits = merged);
     _saveHabits();
     _showSnackBar('Added ${count(found.habits, 'habit')} from Trackd');
+    if (merged.active.any((h) => h.remind)) await _allowReminders();
   }
 
   /// Home capture -> a new note. A short single line becomes the title; a

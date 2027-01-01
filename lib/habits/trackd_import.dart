@@ -132,6 +132,7 @@ abstract final class TrackdImport {
             remindTimes: remindRaw.isEmpty
                 ? []
                 : remindRaw.split(_listDelimiter),
+            remind: remindRaw.isNotEmpty,
             cue: asString(r['cue']),
             sortOrder: asInt(r['sortOrder']),
             createdAt: createdAt,

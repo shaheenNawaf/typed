@@ -35,6 +35,9 @@ class WidgetActionActivity : Activity() {
                     source.getBooleanExtra(WidgetHelper.EXTRA_TODO_DONE, false),
                 )
             }
+        } else if (source?.getStringExtra(WidgetHelper.EXTRA_VERB) == WidgetHelper.VERB_HABIT_TAP) {
+            source.getStringExtra(WidgetHelper.EXTRA_NOTE_ID)
+                ?.let { HabitStore.tap(applicationContext, it) }
         } else if (source != null) {
             startActivity(
                 Intent(source)

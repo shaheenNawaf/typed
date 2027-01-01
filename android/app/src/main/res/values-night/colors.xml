@@ -4,7 +4,13 @@
     <color name="widget_surface">#1C1F22</color>
     <color name="widget_fg">#E8EAEC</color>
     <color name="widget_muted">#8A929A</color>
-    <color name="widget_accent">#E0634F</color>
+    <color name="widget_accent">#7C7CE8</color>
+    <color name="widget_on_accent">#14151F</color>
+    <color name="widget_expense">#E0634F</color>
+    <!-- Habit blocks: a tile to do, a day to come, a day missed. -->
+    <color name="widget_tile">#22262A</color>
+    <color name="widget_later">#1D2124</color>
+    <color name="widget_missed">#0C0D0F</color>
     <color name="widget_income">#3CA06B</color>
     <color name="widget_track">#2A2F35</color>
     <color name="widget_warning">#E8B451</color>

@@ -5,6 +5,7 @@ import '../home/today_plan.dart';
 import '../models/budget.dart';
 import '../models/money_entry.dart';
 import '../models/note.dart';
+import 'category_icon.dart';
 import 'cutoff.dart';
 import 'date_format.dart';
 import 'finance_utils.dart';
@@ -90,6 +91,7 @@ class NoteStorage {
   static const _widgetTodoKey = 'widget_todo_v1';
   static const _widgetTodayItemsKey = 'widget_today_items_v1';
   static const _widgetTodayMoneyKey = 'widget_today_money_v1';
+  static const _widgetMoneyLatestKey = 'widget_money_latest_v1';
   static const _channel = MethodChannel('com.z4yed.typed/widget');
 
   final _writeQueue = _WriteQueue();
@@ -131,7 +133,7 @@ class NoteStorage {
     });
   }
 
-  /// The Today widget: Home's Today list and money until payday. Dates go
+  /// The Today widget's tasks and the Money widget's payday. Dates go
   /// out absolute (local epoch days), and tomorrow's tasks ride along, so
   /// the widget sorts out what is overdue or due after midnight on its own.
   Future<void> _writeTodayPayload(
@@ -191,13 +193,49 @@ class NoteStorage {
               'decimals': currencyDecimals(money.currency),
               'budget': budget?.amount ?? -1,
               'spent': money.spent,
-              'start': localEpochDay(cutoff.start),
               'next': localEpochDay(cutoff.nextPayday),
-              'nextDay': cutoff.nextPayday.day,
-              'startLabel':
-                  '${monthShort(cutoff.start.month)} ${cutoff.start.day}',
             }),
     );
+    await prefs.setString(
+      _widgetMoneyLatestKey,
+      jsonEncode(_latestExpenses(notes, money.currency, now)),
+    );
+  }
+
+  /// The newest expenses for the taller Money widget, in the currency its
+  /// amount is in.
+  List<Map<String, dynamic>> _latestExpenses(
+    List<Note> notes,
+    String currency,
+    DateTime now,
+  ) {
+    final today = localEpochDay(now);
+    final all = [
+      for (final n in notes)
+        if (isVisibleFinanceNote(n))
+          for (final e in n.amounts)
+            if (!e.isDemo &&
+                (e.type ?? n.type) == 'expense' &&
+                (e.currency ?? n.currency ?? 'PHP') == currency &&
+                localEpochDay(e.date) <= today)
+              e,
+    ];
+    // Same day: the one added last comes first.
+    final order = [for (var i = 0; i < all.length; i++) i]
+      ..sort((a, b) {
+        final byDay = localEpochDay(all[b].date) - localEpochDay(all[a].date);
+        return byDay != 0 ? byDay : b - a;
+      });
+    return [
+      for (final i in order.take(8))
+        {
+          'name': all[i].category,
+          'glyph': categoryIcon(all[i].category).codePoint,
+          'day': localEpochDay(all[i].date),
+          'text': formatMinorAmount(all[i].amount, currency)
+              .replaceFirst(RegExp(r'\.00$'), ''),
+        },
+    ];
   }
 
   Future<void> _writeWidgetPayload(

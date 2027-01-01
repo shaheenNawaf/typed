@@ -486,11 +486,9 @@ class HabitGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = habit.icon;
-    final emoji = icon.isNotEmpty && icon.runes.every((r) => r > 127);
-    return emoji
+    return habit.hasEmoji
         ? Text(
-            icon,
+            habit.icon,
             textScaler: TextScaler.noScaling,
             style: TextStyle(fontSize: size * 0.85, height: 1),
           )

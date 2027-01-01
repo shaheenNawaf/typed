@@ -42,7 +42,8 @@ It is designed around a simple idea: notes should be easy to start, useful to re
 - Multiple currencies are surfaced instead of being silently combined.
 - Recurring transactions preserve their type and metadata.
 - JSON backups and finance CSV exports are supported.
-- Android home-screen widgets expose quick capture, recent notes, and todos.
+- Android home-screen widgets: quick capture, recent notes, to-dos, Today (tasks and habits), Habits, Money, and writing streak.
+- Habit reminders on Android, with Done and In an hour on the notification.
 - Receipt OCR and image insertion are available on supported native platforms.
 
 ## Product Direction

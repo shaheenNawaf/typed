@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview only. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:right="90dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient android:angle="270" android:startColor="#3C9F8D" android:endColor="#1E7567" />
+        </shape>
+    </item>
+</layer-list>
