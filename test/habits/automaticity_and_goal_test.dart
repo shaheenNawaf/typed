@@ -69,13 +69,6 @@ void main() {
         expect(AutomaticityMath.remindersFaded([check(0, 7)], 0), isFalse);
       },
     );
-
-    test('arc counts from the first check-in and stops at 90', () {
-      expect(AutomaticityMath.arcDay(null, today), 0);
-      expect(AutomaticityMath.arcDay(today, today), 1);
-      expect(AutomaticityMath.arcDay(today - 65, today), 66);
-      expect(AutomaticityMath.arcDay(today - 200, today), 90);
-    });
   });
 
   group('goals', () {

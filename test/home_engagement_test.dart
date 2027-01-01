@@ -75,7 +75,9 @@ void main() {
 
   testWidgets('a ticked task stays a beat, then joins the done line',
       (tester) async {
-    await pumpHome(tester, [list('- [ ] only one — ${dayLabel()}\n')]);
+    await pumpHome(tester, [
+      list('- [ ] only one — ${dayLabel()}\n- [ ] other — ${dayLabel()}\n'),
+    ]);
 
     await tester.tap(find.bySemanticsLabel('Complete only one'));
     await tester.pump();
@@ -391,7 +393,7 @@ void main() {
     expect(find.text('Coffee ₱160 · Lunch ₱270'), findsOneWidget);
   });
 
-  testWidgets('a finished part says Done; ⋯ folds the week away',
+  testWidgets('a finished part says Done, then leaves; ⋯ folds the week away',
       (tester) async {
     await pumpHome(tester, [list('- [ ] water plants\n- [ ] x — ${dayLabel()}\n')]);
     expect(find.byType(HomeWeekStrip), findsOneWidget);
@@ -406,10 +408,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1200));
     await settle(tester);
+    expect(find.text('1 done · water plants'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Complete x'));
     await tester.pump();
+    expect(find.text('Done'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1200));
     await settle(tester);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('ANYTIME'), findsNothing);
+    expect(find.textContaining('2 done · '), findsNothing);
   });
 }

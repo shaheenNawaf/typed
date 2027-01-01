@@ -82,6 +82,9 @@ class Habit {
   /// Answers to the automaticity question.
   final List<AutomaticityCheck> checks;
 
+  /// Epoch day the question was last put off ("Not now"), 0 = never.
+  int checkPutOff;
+
   Habit({
     required this.id,
     required this.name,
@@ -100,6 +103,7 @@ class Habit {
     this.unit = '',
     Map<int, HabitDay>? days,
     List<AutomaticityCheck>? checks,
+    this.checkPutOff = 0,
   }) : customDays = customDays ?? [],
        remindTimes = remindTimes ?? [],
        days = days ?? {},
@@ -177,6 +181,7 @@ class Habit {
       AutomaticityMath.remindersFaded(checks, lapseLength(today));
 
   bool isCheckDue(int today) =>
+      checkPutOff != today &&
       AutomaticityMath.isCheckDue(firstDone, checks, today);
 
   Map<String, dynamic> toJson() => {
@@ -197,6 +202,7 @@ class Habit {
     if (unit.isNotEmpty) 'unit': unit,
     'days': {for (final e in days.entries) '${e.key}': e.value.toJson()},
     if (checks.isNotEmpty) 'checks': [for (final c in checks) c.toJson()],
+    if (checkPutOff > 0) 'checkPutOff': checkPutOff,
   };
 
   factory Habit.fromJson(Map<String, dynamic> json) => Habit(
@@ -232,5 +238,6 @@ class Habit {
       for (final c in json['checks'] as List? ?? const [])
         AutomaticityCheck.fromJson((c as Map).cast<String, dynamic>()),
     ],
+    checkPutOff: json['checkPutOff'] as int? ?? 0,
   );
 }

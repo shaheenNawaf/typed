@@ -1,3 +1,5 @@
+import '../utils/date_format.dart';
+import 'goal.dart';
 import 'habit.dart';
 import 'habit_dates.dart';
 import 'recovery_math.dart';
@@ -118,14 +120,17 @@ enum HabitMark {
 }
 
 /// The week around [today], first day first.
-List<HabitMark> weekMarks(Habit habit, int today) {
+List<HabitMark> weekMarks(Habit habit, int today) =>
+    dayMarks(habit, WeekStart.ofEpoch(today), 7, today);
+
+/// [count] days of a habit from [start] on.
+List<HabitMark> dayMarks(Habit habit, int start, int count, int today) {
   final done = habit.doneDays;
   final repaired = habit.isWeekly
       ? const <int>{}
       : RecoveryMath.repairedDays(done, today, habit.isScheduledOn);
-  final start = WeekStart.ofEpoch(today);
   return [
-    for (var day = start; day < start + 7; day++)
+    for (var day = start; day < start + count; day++)
       if (done.contains(day))
         HabitMark.done
       else if (day > today)
@@ -158,3 +163,108 @@ double weekProgress(Habit habit, int today) {
 int habitsLeft(Iterable<Habit> habits, int today) => habits
     .where((h) => !h.isWeekly && h.isScheduledOn(today) && !h.isDoneOn(today))
     .length;
+
+/// The habit's first time of day as (hour, minute); null for any time.
+(int, int)? habitTime(Habit habit) {
+  for (final t in habit.remindTimes) {
+    if (clockWords(t) == null) continue;
+    final p = t.split(':');
+    return (int.parse(p[0]), int.parse(p[1]));
+  }
+  return null;
+}
+
+/// "3 of 8 glasses".
+String amountWords(Habit habit, int day) => [
+  '${habit.amountOn(day)} of ${habit.goal}',
+  if (habit.unit.trim().isNotEmpty) habit.unit.trim(),
+].join(' ');
+
+/// The line over a habit on Home: "9:30 PM · after dinner · 12-day streak",
+/// or "3 of 8 glasses · after meals" for a counted one.
+String habitTodayMeta(Habit habit, int today) {
+  final time = habit.remindTimes.map(clockWords).nonNulls.firstOrNull;
+  final cue = lowerFirst(cuePhrase(habit.cue));
+  final streak = habit.streak(today);
+  final parts = [
+    if (habit.isCounted) amountWords(habit, today),
+    ?time,
+    if (cue.isNotEmpty) cue,
+    if (!habit.isCounted && streak > 1) '$streak-day streak',
+  ];
+  return parts.isEmpty
+      ? upperFirst(
+          frequencyWords(habit.frequency, customDays: habit.customDays),
+        )
+      : upperFirst(parts.join(' · '));
+}
+
+/// "Wednesday made up", when being done on [today] repaired a missed day.
+String? repairedWords(Habit habit, int today) {
+  if (habit.isWeekly) return null;
+  final missed = RecoveryMath.repairCompletedOn(
+    habit.doneDays,
+    today,
+    habit.isScheduledOn,
+  );
+  if (missed == null) return null;
+  final d = dateOfEpochDay(missed);
+  final day = today - missed < 7
+      ? weekdayName(d.weekday)
+      : '${monthName(d.month).substring(0, 3)} ${d.day}';
+  return '$day made up';
+}
+
+/// This month so far: days done, and days that asked for it. Today counts
+/// only once it is done.
+({int done, int due}) monthScore(Habit habit, int today) {
+  final now = dateOfEpochDay(today);
+  final first = epochDayOf(DateTime(now.year, now.month));
+  final doneDays = habit.doneDays;
+  var done = 0, due = 0;
+  for (var day = first; day <= today; day++) {
+    if (doneDays.contains(day)) {
+      done++;
+      due++;
+    } else if (day < today && habit.isScheduledOn(day)) {
+      due++;
+    }
+  }
+  return (done: done, due: due);
+}
+
+/// Where a goal stands: how much of it, its pace, and the time left. [late]
+/// marks the pace as behind.
+({String amount, String pace, bool late, String left}) goalWords(
+  Goal goal,
+  int today,
+) {
+  String n(double v) =>
+      v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1);
+  final metric = goal.tracking == GoalTracking.metric;
+  final amount = metric
+      ? '${n(goal.currentValue)} of ${n(goal.targetValue)}'
+      : '${goal.milestones.where((m) => m.isDone).length} of '
+            '${goal.milestones.length} steps';
+  if (goal.isCompleted) {
+    return (amount: amount, pace: 'reached', late: false, left: '');
+  }
+  final delta = goal.paceDelta(dateOfEpochDay(today))?.round();
+  final days = epochDayOf(goal.dueDate) - today;
+  return (
+    amount: amount,
+    pace: switch (delta) {
+      null => '',
+      0 => 'on pace',
+      < 0 => '${-delta} behind pace',
+      _ => '$delta ahead',
+    },
+    late: (delta ?? 0) < 0,
+    left: switch (days) {
+      < 0 => 'time is up',
+      0 => 'ends today',
+      1 => '1 day left',
+      _ => '$days days left',
+    },
+  );
+}

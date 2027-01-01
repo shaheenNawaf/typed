@@ -18,6 +18,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:typed/habits/goal.dart';
 import 'package:typed/habits/habit.dart';
 import 'package:typed/habits/habit_book.dart';
 import 'package:typed/habits/habit_dates.dart';
@@ -139,7 +140,7 @@ Future<void> main() async {
     'dock_swipe_hint_seen_v1': true,
     'dock_swipe_hint_first_v1': 0,
     'payday_card_seen_v1': 0,
-    'theme_mode_v1': 'dark',
+    'theme_mode_v1': Uri.base.queryParameters['mode'] ?? 'dark',
     'payday_v1': '{"days":[15,30]}',
     'cutoff_budget_v1': '{"amount":1000000,"currency":"PHP"}',
     'shell_state_v1': money
@@ -268,7 +269,20 @@ Future<void> main() async {
             for (var d = since; d > 0; d--)
               if (!missed.contains(d)) t - d: HabitDay(amount: target),
           });
-    habit('Read 10 pages', 40, {13, 14, 30}, cue: 'dinner', time: '21:30');
+    final read = habit('Read 10 pages', 40, {13, 14, 30},
+        cue: 'dinner', time: '21:30');
+    book
+      ..setNote(read, t - 1, 'Only 6 pages, still counts.')
+      ..setNote(read, t - 4, 'On the train home.')
+      ..goals.add(Goal(
+        id: 'demo-goal',
+        title: 'Read 24 books this year',
+        horizon: TimeHorizon.yearly,
+        targetValue: 24,
+        currentValue: 15,
+        habitId: read.id,
+        createdAt: epochDayOf(DateTime(today.year)),
+      ));
     habit('Drink water', 20, {5, 6}, target: 8).days[t] =
         const HabitDay(amount: 3);
     habit('Stretch for 5 minutes', 10, {2}, cue: 'on waking').days[t] =

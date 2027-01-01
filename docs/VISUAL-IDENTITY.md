@@ -98,6 +98,11 @@ Overdue meta is warning-coloured: "Due yesterday · Errands".
 check draws (220 ms), a strike draws left to right (250 ms), the capsule turns accent,
 `HapticFeedback.lightImpact`. The section's count updates at once with a small bounce.
 The task stays 1.2 s, then its height collapses and it joins the section's done line.
+When it was the last one, the whole section leaves with it (chosen 2026-12-31).
+
+**A question from the app** (chosen 2027-01-01). A small card at the bottom centre that
+slides up 0.5 s after the screen lands. The page darkens towards it but stays usable, and a
+circled X ("Not now") always puts it off until tomorrow. It never competes with the day's main button.
 
 **Done line.** "✓ 2 done · Buy eggs, Call the dentist" at the end of its section, in
 t13.5. Tap to look back; never needed.
@@ -178,6 +183,8 @@ itself with written rules, not the model. No outlined capture box anywhere.
 4. The money line.
 5. The now line, then spending.
 6. UP NEXT card.
-7. ANYTIME, MORNING, AFTERNOON, EVENING, each with its done line.
+7. ANYTIME, MORNING, AFTERNOON, EVENING, each with its done line; a part that is all done
+   is gone. Habits due today sit among the tasks: the week's ring in place of the capsule,
+   a + in place of the check when they are counted.
 8. RECENT (3 latest notes, lists and voice memos).
 9. The dock and the + button.

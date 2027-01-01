@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../habits/habit.dart';
+import '../habits/habit_dates.dart';
+import '../habits/habit_words.dart';
 import '../home/spent_today.dart';
 import '../home/today_plan.dart';
 import '../theme/app_colors.dart';
@@ -19,6 +22,7 @@ import '../voice/when_parser.dart' show SpokenWhen;
 import '../utils/task_icon.dart';
 import 'home_modules.dart' show dueLabel;
 import 'ease_size.dart';
+import 'habits_card.dart' show HabitRing;
 import 'land_glow.dart';
 import 'swipe_row.dart';
 import 'task_row.dart';
@@ -496,6 +500,19 @@ const _sections = [
 TodayGroup _sectionOf(TodayItem i) =>
     i.group == TodayGroup.overdue ? TodayGroup.anyTime : i.group;
 
+/// When today a habit's time falls; null for any time.
+DateTime? _habitAt(Habit h, DateTime now) {
+  final t = habitTime(h);
+  return t == null ? null : DateTime(now.year, now.month, now.day, t.$1, t.$2);
+}
+
+TodayGroup _habitSection(Habit h) => switch (habitTime(h)?.$1) {
+  null => TodayGroup.anyTime,
+  < 12 => TodayGroup.morning,
+  < 17 => TodayGroup.afternoon,
+  _ => TodayGroup.evening,
+};
+
 /// "in 3 h 40 min", "in 25 min", "now".
 String countdown(Duration d) {
   final m = d.inMinutes;
@@ -526,6 +543,15 @@ class HomeTimeline extends StatefulWidget {
   /// Ticks or unticks one of a task's subtasks.
   final void Function(TodayItem item, ChecklistItem sub)? onToggleSub;
 
+  /// Habits due today, done or not: they sit among the tasks at their time.
+  final List<Habit> habits;
+
+  /// The check or +: done, or one more of a counted habit.
+  final ValueChanged<Habit>? onHabitTick;
+  final ValueChanged<Habit>? onHabitDone;
+  final ValueChanged<Habit>? onHabitUndone;
+  final ValueChanged<Habit>? onHabitOpen;
+
   const HomeTimeline({
     super.key,
     required this.plan,
@@ -539,6 +565,11 @@ class HomeTimeline extends StatefulWidget {
     this.spent = const [],
     this.currency,
     this.onToggleSub,
+    this.habits = const [],
+    this.onHabitTick,
+    this.onHabitDone,
+    this.onHabitUndone,
+    this.onHabitOpen,
   });
 
   @override
@@ -560,6 +591,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
 
   /// Ticked rows staying visibly done for a beat before they tidy away.
   final _lingering = <String, _Linger>{};
+  final _habitsLingering = <String>{};
   final _openDone = <TodayGroup>{};
   final _openSubs = <String>{};
   bool _spentOpen = false;
@@ -584,6 +616,17 @@ class _HomeTimelineState extends State<HomeTimeline> {
     // Undone while it was still tidying away: it's an open task again.
     final open = {for (final i in _items()) (i.key, i.raw)};
     _lingering.removeWhere((_, l) => open.contains((l.item.key, l.item.raw)));
+    final today = epochDayOf(widget.clock());
+    final done = {
+      for (final h in widget.habits)
+        if (h.isDoneOn(today)) h.id,
+    };
+    _habitsLingering.removeWhere((id) => !done.contains(id));
+  }
+
+  void _tickHabit(Habit h, int today) {
+    widget.onHabitTick?.call(h);
+    if (h.isDoneOn(today)) setState(() => _habitsLingering.add(h.id));
   }
 
   TodayItem? _upNext(DateTime now) {
@@ -616,10 +659,20 @@ class _HomeTimelineState extends State<HomeTimeline> {
     final now = widget.clock();
     final next = _upNext(now);
     final all = _items();
+    final today = epochDayOf(now);
+    final openHabits = [
+      for (final h in widget.habits)
+        if (!h.isDoneOn(today)) h,
+    ];
+    final until = [
+      ?next?.when!.at,
+      for (final h in openHabits)
+        if (_habitAt(h, now) case final at? when at.isAfter(now)) at,
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
     // The now line leads while something timed is still ahead; once
     // nothing is, it sits after the day's tasks ("Nothing else today").
     final nowBlock = <Widget>[
-      _NowLine(now: now, next: next),
+      _NowLine(now: now, until: until),
       if (widget.spent.isNotEmpty)
         _SpentRow(
           spent: widget.spent,
@@ -628,10 +681,14 @@ class _HomeTimelineState extends State<HomeTimeline> {
           onToggle: () => setState(() => _spentOpen = !_spentOpen),
         ),
     ];
-    final nowAtEnd = next == null && all.isNotEmpty;
+    final nowAtEnd =
+        until == null && (all.isNotEmpty || openHabits.isNotEmpty);
     final children = <Widget>[if (!nowAtEnd) ...nowBlock];
     final hasAnything =
-        all.isNotEmpty || widget.doneToday.isNotEmpty || _lingering.isNotEmpty;
+        all.isNotEmpty ||
+        widget.habits.isNotEmpty ||
+        widget.doneToday.isNotEmpty ||
+        _lingering.isNotEmpty;
 
     if (next != null) {
       children.add(_label(context, 'UP NEXT', Icons.bolt_rounded, null));
@@ -664,15 +721,61 @@ class _HomeTimelineState extends State<HomeTimeline> {
       final done = widget.doneToday
           .where((d) => d.group == group && !lingerKeys.contains(d.key))
           .toList();
-      if (rows.isEmpty && done.isEmpty) continue;
-      children.add(
-        _label(context, label, icon, open.length, finished: done.isNotEmpty),
-      );
       final dashed = group == TodayGroup.anyTime;
+      final habits = widget.habits
+          .where((h) => _habitSection(h) == group)
+          .toList();
+      final habitRows = habits
+          .where((h) => !h.isDoneOn(today) || _habitsLingering.contains(h.id))
+          .toList();
+      final habitsDone = habits.where((h) => !habitRows.contains(h)).toList();
+      // All of it done: the whole section leaves, done line and all.
+      if (rows.isEmpty && habitRows.isEmpty) continue;
+      children.add(
+        _label(
+          context,
+          label,
+          icon,
+          open.length + habitRows.where((h) => !h.isDoneOn(today)).length,
+        ),
+      );
+      if (!dashed) {
+        habitRows.sort(
+          (a, b) => _habitAt(a, now)!.compareTo(_habitAt(b, now)!),
+        );
+      }
+      // Habits lead Anytime; in the timed parts they stand at their time.
+      var nextHabit = 0;
+      void addHabits(DateTime? before) {
+        for (; nextHabit < habitRows.length; nextHabit++) {
+          final h = habitRows[nextHabit];
+          if (before != null && _habitAt(h, now)?.isAfter(before) == true) {
+            return;
+          }
+          children.add(
+            _HabitTimelineRow(
+              key: ValueKey('habit-${h.id}'),
+              habit: h,
+              today: today,
+              dashed: dashed,
+              onTick: () => _tickHabit(h, today),
+              onSwipeDone: () => widget.onHabitDone?.call(h),
+              onOpen: () => widget.onHabitOpen?.call(h),
+              onGone: () {
+                if (mounted) setState(() => _habitsLingering.remove(h.id));
+              },
+            ),
+          );
+        }
+      }
+
+      if (dashed) addHabits(null);
       for (var i = 0; i < rows.length; i++) {
         final (item, lingering) = rows[i];
+        final habitsBefore = nextHabit;
+        if (!dashed) addHabits(item.when!.at);
         // "1 h free" between timed tasks an hour or more apart.
-        if (!dashed && i > 0) {
+        if (!dashed && i > 0 && nextHabit == habitsBefore) {
           final prev = rows[i - 1].$1.when!;
           final prevEnd = prev.at.add(Duration(minutes: prev.minutes ?? 30));
           final gap = item.when!.at.difference(prevEnd);
@@ -706,13 +809,17 @@ class _HomeTimelineState extends State<HomeTimeline> {
           ),
         );
       }
-      if (done.isNotEmpty) {
+      addHabits(null);
+      if (done.isNotEmpty || habitsDone.isNotEmpty) {
         final expanded = _openDone.contains(group);
         children.add(
           TaskCompletedToggle(
-            count: done.length,
+            count: done.length + habitsDone.length,
             expanded: expanded,
-            names: [for (final d in done.reversed) d.text],
+            names: [
+              for (final d in done.reversed) d.text,
+              for (final h in habitsDone) h.name,
+            ],
             onToggle: () => setState(() {
               if (!_openDone.remove(group)) _openDone.add(group);
             }),
@@ -727,6 +834,17 @@ class _HomeTimelineState extends State<HomeTimeline> {
                 dense: true,
                 text: d.text,
                 onToggle: () => widget.onUndone(d),
+              ),
+            );
+          }
+          for (final h in habitsDone) {
+            children.add(
+              TaskRow(
+                key: ValueKey('done-habit-${h.id}'),
+                done: true,
+                dense: true,
+                text: h.name,
+                onToggle: () => widget.onHabitUndone?.call(h),
               ),
             );
           }
@@ -769,9 +887,8 @@ class _HomeTimelineState extends State<HomeTimeline> {
     BuildContext context,
     String text,
     IconData icon,
-    int? n, {
-    bool finished = false,
-  }) {
+    int? n,
+  ) {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 20, 4, 6),
@@ -788,14 +905,8 @@ class _HomeTimelineState extends State<HomeTimeline> {
               color: c.muted,
             ),
           ),
-          if (n != null && n > 0) ...[
-            const SizedBox(width: 6),
-            _CountChip(n: n),
-          ] else if (n == 0 && finished) ...[
-            // The whole part is done.
-            const SizedBox(width: 6),
-            const _CountChip(n: 0),
-          ],
+          // At 0 it says Done, for the moment before the section leaves.
+          if (n != null) ...[const SizedBox(width: 6), _CountChip(n: n)],
         ],
       ),
     );
@@ -861,9 +972,11 @@ class _CountChip extends StatelessWidget {
 /// "10:20" in an accent pill, "Free until 2:00 PM", and a hairline.
 class _NowLine extends StatelessWidget {
   final DateTime now;
-  final TodayItem? next;
 
-  const _NowLine({required this.now, required this.next});
+  /// When the next timed task or habit starts.
+  final DateTime? until;
+
+  const _NowLine({required this.now, required this.until});
 
   @override
   Widget build(BuildContext context) {
@@ -872,10 +985,11 @@ class _NowLine extends StatelessWidget {
     final time =
         '$h:${now.minute.toString().padLeft(2, '0')} '
         '${now.hour < 12 ? 'AM' : 'PM'}';
-    final free = next == null
+    final at = until;
+    final free = at == null
         ? 'Nothing else today'
         // The start only: "Free until 2:00 PM", never the range.
-        : 'Free until ${clockRange(SpokenWhen(next!.when!.day, hour: next!.when!.hour, minute: next!.when!.minute))}';
+        : 'Free until ${clockRange(SpokenWhen(at, hour: at.hour, minute: at.minute))}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 4, 0),
       child: Row(
@@ -1080,7 +1194,7 @@ class _UpNextCard extends StatelessWidget {
 
 /// One task on the day: a capsule on the spine, the meta above the title,
 /// the check on the right. Ticked, it stays done for 1.2 s, then folds away.
-class _TimelineRow extends StatefulWidget {
+class _TimelineRow extends StatelessWidget {
   final TodayItem item;
   final DateTime now;
   final bool done;
@@ -1115,70 +1229,18 @@ class _TimelineRow extends StatefulWidget {
   });
 
   @override
-  State<_TimelineRow> createState() => _TimelineRowState();
-}
-
-class _TimelineRowState extends State<_TimelineRow>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _size;
-  Timer? _linger;
-
-  @override
-  void initState() {
-    super.initState();
-    _size = AnimationController.unbounded(vsync: this, value: 1);
-    if (widget.done) _scheduleLeave();
-  }
-
-  @override
-  void didUpdateWidget(_TimelineRow old) {
-    super.didUpdateWidget(old);
-    if (widget.done && !old.done) {
-      _scheduleLeave();
-    } else if (!widget.done && old.done) {
-      _linger?.cancel();
-      _size.value = 1;
-    }
-  }
-
-  void _scheduleLeave() {
-    _linger?.cancel();
-    _linger = Timer(const Duration(milliseconds: 1200), () async {
-      if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        widget.onGone();
-        return;
-      }
-      await _size
-          .animateWith(SpringSimulation(AppMotion.standardFastSpatial, 1, 0, 0))
-          .orCancel
-          .then((_) {}, onError: (_) {});
-      if (mounted) widget.onGone();
-    });
-  }
-
-  @override
-  void dispose() {
-    _linger?.cancel();
-    _size.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final item = widget.item;
     final overdue = item.standing == TaskStanding.overdue;
     final timed = item.when?.hour != null && !overdue;
-    final done = widget.done;
     final subs = item.subtasks;
     // Missed: a timed task still open after its end (half an hour when no
     // length was given). Amber like overdue, any time of day.
     final missed =
         timed &&
         !done &&
-        widget.now.isAfter(
+        now.isAfter(
           item.when!.at.add(Duration(minutes: item.when!.minutes ?? 30)),
         );
     // The capsule: accent for a timed task, amber when overdue or missed,
@@ -1211,7 +1273,7 @@ class _TimelineRowState extends State<_TimelineRow>
             SizedBox(
               width: 48,
               child: CustomPaint(
-                painter: _SpinePainter(color: c.border, dashed: widget.dashed),
+                painter: _SpinePainter(color: c.border, dashed: dashed),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   child: Center(
@@ -1249,7 +1311,7 @@ class _TimelineRowState extends State<_TimelineRow>
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: widget.onOpen,
+                onTap: onOpen,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   child: Column(
@@ -1265,7 +1327,7 @@ class _TimelineRowState extends State<_TimelineRow>
                                   if (overdue) ...[
                                     TextSpan(
                                       text:
-                                          'Due ${dueLabel(item.when!.day, widget.now)}',
+                                          'Due ${dueLabel(item.when!.day, now)}',
                                       style: TextStyle(
                                         color: done ? c.muted : c.warning,
                                         fontWeight: FontWeight.w500,
@@ -1296,10 +1358,10 @@ class _TimelineRowState extends State<_TimelineRow>
                           if (subs.isNotEmpty)
                             _SubsLink(
                               count: subs.length,
-                              open: widget.subsOpen,
-                              onTap: widget.onToggleSubs,
+                              open: subsOpen,
+                              onTap: onToggleSubs,
                             ),
-                          if (widget.bell) ...[
+                          if (bell) ...[
                             const SizedBox(width: 4),
                             Icon(
                               Icons.notifications_none_rounded,
@@ -1330,7 +1392,7 @@ class _TimelineRowState extends State<_TimelineRow>
               child: Center(
                 child: TaskCheck(
                   done: done,
-                  onTap: done ? () {} : widget.onTick,
+                  onTap: done ? () {} : onTick,
                   semanticsLabel: done
                       ? '${item.text} done'
                       : 'Complete ${item.text}',
@@ -1344,11 +1406,11 @@ class _TimelineRowState extends State<_TimelineRow>
     final subList = subs.isEmpty
         ? null
         : HomeFold(
-            open: widget.subsOpen,
+            open: subsOpen,
             child: CustomPaint(
               painter: _SpinePainter(
                 color: c.border,
-                dashed: widget.dashed,
+                dashed: dashed,
                 inset: 24,
               ),
               child: Padding(
@@ -1359,29 +1421,27 @@ class _TimelineRowState extends State<_TimelineRow>
                     for (final sub in subs)
                       _SubRow(
                         sub: sub,
-                        onTap: widget.onToggleSub == null
+                        onTap: onToggleSub == null
                             ? null
-                            : () => widget.onToggleSub!(sub),
+                            : () => onToggleSub!(sub),
                       ),
                   ],
                 ),
               ),
             ),
           );
-    return SizeTransition(
-      sizeFactor: _size.drive(const _Unit()),
-      axisAlignment: -1,
-      child: FadeTransition(
-        opacity: _size.drive(const _Unit()),
-        // Same tree done or not, so the tick animates in place.
-        child: SwipeRow(
+    return _FoldAway(
+      done: done,
+      onGone: onGone,
+      // Same tree done or not, so the tick animates in place.
+      child: SwipeRow(
           start: done
               ? null
               : SwipeAction(
                   icon: Icons.check_rounded,
                   label: 'Done',
                   color: c.accent,
-                  onCommit: widget.onSwipeDone,
+                  onCommit: onSwipeDone,
                 ),
           end: done
               ? null
@@ -1389,7 +1449,7 @@ class _TimelineRowState extends State<_TimelineRow>
                   icon: Icons.east_rounded,
                   label: 'Tomorrow',
                   color: c.warning,
-                  onCommit: widget.onTomorrow,
+                  onCommit: onTomorrow,
                 ),
           child: subList == null
               ? row
@@ -1397,6 +1457,264 @@ class _TimelineRowState extends State<_TimelineRow>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [row, subList],
                 ),
+      ),
+    );
+  }
+}
+
+/// A row that, once [done], stays 1.2 s and then folds away.
+class _FoldAway extends StatefulWidget {
+  final bool done;
+  final VoidCallback onGone;
+  final Widget child;
+
+  const _FoldAway({
+    required this.done,
+    required this.onGone,
+    required this.child,
+  });
+
+  @override
+  State<_FoldAway> createState() => _FoldAwayState();
+}
+
+class _FoldAwayState extends State<_FoldAway>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _size;
+  Timer? _linger;
+
+  @override
+  void initState() {
+    super.initState();
+    _size = AnimationController.unbounded(vsync: this, value: 1);
+    if (widget.done) _scheduleLeave();
+  }
+
+  @override
+  void didUpdateWidget(_FoldAway old) {
+    super.didUpdateWidget(old);
+    if (widget.done && !old.done) {
+      _scheduleLeave();
+    } else if (!widget.done && old.done) {
+      _linger?.cancel();
+      _size.value = 1;
+    }
+  }
+
+  void _scheduleLeave() {
+    _linger?.cancel();
+    _linger = Timer(const Duration(milliseconds: 1200), () async {
+      if (!mounted) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        widget.onGone();
+        return;
+      }
+      await _size
+          .animateWith(SpringSimulation(AppMotion.standardFastSpatial, 1, 0, 0))
+          .orCancel
+          .then((_) {}, onError: (_) {});
+      if (mounted) widget.onGone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _linger?.cancel();
+    _size.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizeTransition(
+    sizeFactor: _size.drive(const _Unit()),
+    axisAlignment: -1,
+    child: FadeTransition(
+      opacity: _size.drive(const _Unit()),
+      child: widget.child,
+    ),
+  );
+}
+
+/// A habit on the day: its week's ring on the spine, its plan over its
+/// name, and the check, or a + that adds one to a counted habit.
+class _HabitTimelineRow extends StatelessWidget {
+  final Habit habit;
+  final int today;
+  final bool dashed;
+  final VoidCallback onTick;
+  final VoidCallback onSwipeDone;
+  final VoidCallback onOpen;
+  final VoidCallback onGone;
+
+  const _HabitTimelineRow({
+    super.key,
+    required this.habit,
+    required this.today,
+    required this.dashed,
+    required this.onTick,
+    required this.onSwipeDone,
+    required this.onOpen,
+    required this.onGone,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final done = habit.isDoneOn(today);
+    final repaired = done ? repairedWords(habit, today) : null;
+    final meta = habitTodayMeta(habit, today);
+    return _FoldAway(
+      done: done,
+      onGone: onGone,
+      child: SwipeRow(
+        start: done
+            ? null
+            : SwipeAction(
+                icon: Icons.check_rounded,
+                label: 'Done',
+                color: c.accent,
+                onCommit: onSwipeDone,
+              ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: CustomPaint(
+                  painter: _SpinePainter(color: c.border, dashed: dashed),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Center(
+                      child: HabitRing(
+                        habit: habit,
+                        today: today,
+                        fill: c.listBg,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: '${habit.name}, $meta',
+                  excludeSemantics: true,
+                  onTap: onOpen,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpen,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            repaired == null
+                                ? TextSpan(text: meta)
+                                : TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text: 'Streak repaired',
+                                        style: TextStyle(
+                                          color: c.accent,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      TextSpan(text: ' · $repaired'),
+                                    ],
+                                  ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.t12,
+                              height: 1.35,
+                              color: c.muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          StrikeText(
+                            text: habit.name,
+                            done: done,
+                            strikeColor: c.muted,
+                            style: taskTextStyle(
+                              context,
+                              done: done,
+                              strike: false,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 40,
+                child: Center(
+                  child: habit.isCounted && !done
+                      ? _AddOne(
+                          label:
+                              'Add one to ${habit.name}, '
+                              '${habit.amountOn(today)} of ${habit.goal}',
+                          onTap: onTick,
+                        )
+                      : TaskCheck(
+                          done: done,
+                          onTap: done ? () {} : onTick,
+                          semanticsLabel: done
+                              ? '${habit.name} done'
+                              : 'Complete ${habit.name}',
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The + where a counted habit's check would be.
+class _AddOne extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _AddOne({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkResponse(
+        radius: 22,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: SizedBox(
+          width: 40,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: c.accent, width: 2),
+              ),
+              child: Icon(Icons.add_rounded, size: 18, color: c.accent),
+            ),
+          ),
         ),
       ),
     );

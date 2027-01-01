@@ -287,17 +287,27 @@ class _Dot extends StatelessWidget {
 }
 
 /// A habit's icon inside its week: the ring fills as the week's days are
-/// done, and the disc lights when today is. Tapping it ticks.
+/// done, and the disc lights when today is. Tapping it ticks; with no
+/// [onTap] it only shows.
 class HabitRing extends StatefulWidget {
   final Habit habit;
   final int today;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+
+  /// The disc's width.
+  final double size;
+
+  /// Under the icon while today is open, where the ring covers something
+  /// (Home's spine).
+  final Color? fill;
 
   const HabitRing({
     super.key,
     required this.habit,
     required this.today,
-    required this.onTap,
+    this.onTap,
+    this.size = 36,
+    this.fill,
   });
 
   @override
@@ -335,6 +345,47 @@ class _HabitRingState extends State<HabitRing>
     final h = widget.habit;
     final done = h.isDoneOn(widget.today);
     final counted = h.isCounted && !done;
+    final size = widget.size;
+    final disc = ScaleTransition(
+      scale: _scale,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: weekProgress(h, widget.today)),
+        duration: AppMotion.duration(
+          context,
+          AppMotion.settle(AppMotion.slowSpatial),
+        ),
+        curve: AppMotion.curve(AppMotion.slowSpatial),
+        builder: (context, v, icon) => CustomPaint(
+          foregroundPainter: _RingPainter(
+            progress: done ? 1 : v.clamp(0.0, 1.0),
+            track: c.border,
+            color: c.accent,
+          ),
+          child: icon,
+        ),
+        child: AnimatedContainer(
+          duration: AppMotion.duration(context, AppMotion.effectsDuration),
+          curve: AppMotion.effects,
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? c.accent
+                : widget.fill ?? c.accent.withValues(alpha: 0),
+          ),
+          child: Center(
+            child: HabitGlyph(
+              habit: h,
+              size: size / 2,
+              color: done ? c.onAccent : c.fg,
+            ),
+          ),
+        ),
+      ),
+    );
+    final onTap = widget.onTap;
+    if (onTap == null) return ExcludeSemantics(child: disc);
     return Semantics(
       button: true,
       checked: done,
@@ -342,58 +393,18 @@ class _HabitRingState extends State<HabitRing>
           ? 'Add one to ${h.name}, ${h.amountOn(widget.today)} of ${h.goal}'
           : h.name,
       excludeSemantics: true,
-      onTap: widget.onTap,
+      onTap: onTap,
       child: InkResponse(
         radius: 26,
         onTap: () {
           done ? HapticFeedback.selectionClick() : HapticFeedback.lightImpact();
           if (!MediaQuery.disableAnimationsOf(context)) _pop();
-          widget.onTap();
+          onTap();
         },
         child: SizedBox(
           width: 52,
           height: 52,
-          child: Center(
-            child: ScaleTransition(
-              scale: _scale,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: weekProgress(h, widget.today)),
-                duration: AppMotion.duration(
-                  context,
-                  AppMotion.settle(AppMotion.slowSpatial),
-                ),
-                curve: AppMotion.curve(AppMotion.slowSpatial),
-                builder: (context, v, icon) => CustomPaint(
-                  painter: _RingPainter(
-                    progress: done ? 1 : v.clamp(0.0, 1.0),
-                    track: c.border,
-                    color: c.accent,
-                  ),
-                  child: icon,
-                ),
-                child: AnimatedContainer(
-                  duration: AppMotion.duration(
-                    context,
-                    AppMotion.effectsDuration,
-                  ),
-                  curve: AppMotion.effects,
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: done ? c.accent : c.accent.withValues(alpha: 0),
-                  ),
-                  child: Center(
-                    child: HabitGlyph(
-                      habit: h,
-                      size: 18,
-                      color: done ? c.onAccent : c.fg,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: Center(child: disc),
         ),
       ),
     );

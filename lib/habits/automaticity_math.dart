@@ -19,8 +19,8 @@ class AutomaticityCheck {
 ///
 /// - Habits take weeks to months to form: a median of 66 days, ranging from
 ///   18 to 254 (Lally et al. 2010), and 68 to 78 days for gym visits
-///   (Buyalskaya et al. 2023). The 90-day arc covers the typical range
-///   without promising a magic number.
+///   (Buyalskaya et al. 2023). So the app asks, and never
+///   promises a magic number.
 /// - Reminders help people act but can stand in for the cue that should take
 ///   over (Stawarz et al. 2015). So once two answers in a row say the habit
 ///   runs on its own, reminders stop, and they come back if it slips.
@@ -45,11 +45,6 @@ abstract final class AutomaticityMath {
 
   /// Scheduled days missed in a row that bring faded reminders back.
   static const driftLapseDays = 2;
-
-  static const arcDays = 90;
-
-  /// Lally et al. 2010's median, marked on the arc.
-  static const medianDays = 66;
 
   /// The latest [automaticInARow] answers are all [automaticScore] or more.
   static bool isAutomatic(List<AutomaticityCheck> checks) {
@@ -81,11 +76,4 @@ abstract final class AutomaticityMath {
   /// Reminders stay off while the habit runs on its own and hasn't slipped.
   static bool remindersFaded(List<AutomaticityCheck> checks, int lapseDays) =>
       isAutomatic(checks) && lapseDays < driftLapseDays;
-
-  /// Day of the 90-day arc, counted from the first check-in (day 1).
-  static int arcDay(int? firstDone, int today) {
-    if (firstDone == null || today < firstDone) return 0;
-    final day = today - firstDone + 1;
-    return day > arcDays ? arcDays : day;
-  }
 }

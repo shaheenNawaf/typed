@@ -206,6 +206,20 @@ class HabitBook {
     return nowSkipped;
   }
 
+  /// Nothing happened that day after all; a note written on it stays.
+  void clearDay(Habit habit, int epochDay) {
+    final existing = habit.days[epochDay];
+    if (existing == null) return;
+    _write(
+      habit,
+      epochDay,
+      existing.isDone(habit.goal),
+      existing.note.isEmpty
+          ? null
+          : HabitDay(amount: 0, note: existing.note),
+    );
+  }
+
   /// A planned pause before a fresh start: every open scheduled day from
   /// [from] up to (not including) [restartOn] becomes a rest day.
   void restUntil(Habit habit, int from, int restartOn) {
@@ -241,6 +255,9 @@ class HabitBook {
         ),
       );
   }
+
+  /// "Not now": the question comes back the next day.
+  void putOffCheck(Habit habit, int epochDay) => habit.checkPutOff = epochDay;
 
   void setDayNote(int epochDay, String text) {
     final t = text.trim();

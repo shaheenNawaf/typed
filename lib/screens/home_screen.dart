@@ -36,6 +36,7 @@ import '../utils/recurrence.dart';
 import '../utils/release_notes.dart';
 import '../utils/task_dates.dart';
 import '../utils/templates.dart';
+import 'habit_page.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/sidebar.dart';
@@ -93,6 +94,9 @@ class _HomeScreenState extends State<HomeScreen>
   /// Null while loading, and when the saved habits can't be read: then the
   /// card stays away and nothing is written over them.
   HabitBook? _habits;
+
+  /// Tells an open habit page that something changed.
+  final _habitsChanged = ValueNotifier(0);
 
   List<Note> notes = [];
   String? _currentNoteId;
@@ -290,6 +294,7 @@ class _HomeScreenState extends State<HomeScreen>
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     NotificationService.instance.taskReminderKeys.removeListener(_onReminders);
     _shimmer.dispose();
+    _habitsChanged.dispose();
     _persistTimer?.cancel();
     _shellTimer?.cancel();
     _savedResetTimer?.cancel();
@@ -309,6 +314,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (!_isLoading) {
         // A habit's "today" may have passed while the app was away.
         setState(() {});
+        _habitsChanged.value++;
         // Recurring entries used to materialize only on a cold start: an app
         // left in the background across the 1st never showed the new rent.
         _generateRecurringEntries();
@@ -886,6 +892,7 @@ class _HomeScreenState extends State<HomeScreen>
     final book = _habits;
     if (book == null) return;
     setState(() => change(book));
+    _habitsChanged.value++;
     _saveHabits();
   }
 
@@ -928,6 +935,46 @@ class _HomeScreenState extends State<HomeScreen>
         book.toggle(habit, today);
         if (before != null) habit.days[today] = before;
       }),
+    );
+  }
+
+  /// Home's check and +: the last of a counted habit, and any other tick,
+  /// can be undone from the snackbar, as its row is about to leave.
+  void _tickHabitOnHome(Habit habit) {
+    final today = _habitToday;
+    if (habit.isCounted && habit.amountOn(today) + 1 < habit.goal) {
+      _tickHabit(habit);
+    } else {
+      _finishHabit(habit);
+    }
+  }
+
+  void _openHabit(Habit habit, {required String from}) {
+    final book = _habits;
+    if (book == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HabitPage(
+          habit: habit,
+          book: book,
+          changes: _habitsChanged,
+          today: () => _habitToday,
+          from: from,
+          change: _changeHabits,
+          onTick: () => _tickHabit(habit),
+          onEdit: () => _editHabit(habit),
+          onAnswer: (score) {
+            final day = _habitToday;
+            _changeHabits((book) => book.answerCheck(habit, day, score));
+            _showSnackBar(
+              'Answer saved',
+              onUndo: () => _changeHabits(
+                (_) => habit.checks.removeWhere((a) => a.epochDay == day),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -989,7 +1036,7 @@ class _HomeScreenState extends State<HomeScreen>
       today: _habitToday,
       onTick: _tickHabit,
       onDone: _finishHabit,
-      onOpen: _editHabit,
+      onOpen: (h) => _openHabit(h, from: 'Tasks'),
       onNew: _newHabit,
     );
   }
@@ -4234,6 +4281,16 @@ class _HomeScreenState extends State<HomeScreen>
             if (x.key != d.key) x,
         ]);
       },
+      // Days a week are never owed, so those wait on the Tasks tab.
+      habits: [
+        for (final h in _habits?.active ?? const <Habit>[])
+          if (!h.isWeekly && h.isScheduledOn(_habitToday)) h,
+      ],
+      onHabitTick: _tickHabitOnHome,
+      onHabitDone: _finishHabit,
+      onHabitUndone: (h) =>
+          _changeHabits((book) => book.toggle(h, _habitToday)),
+      onHabitOpen: (h) => _openHabit(h, from: 'Home'),
     );
   }
 

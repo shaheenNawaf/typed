@@ -9,6 +9,7 @@ import 'package:typed/habits/habit_book.dart';
 import 'package:typed/habits/habit_dates.dart';
 import 'package:typed/habits/habit_storage.dart';
 import 'package:typed/models/note.dart';
+import 'package:typed/screens/habit_page.dart';
 import 'package:typed/screens/home_screen.dart';
 import 'package:typed/theme/palettes.dart';
 import 'package:typed/utils/note_storage.dart';
@@ -231,6 +232,8 @@ void main() {
     await pump(t, book);
     await t.tap(find.text('Drink water'));
     await settle(t);
+    await t.tap(find.byTooltip('Edit habit'));
+    await settle(t);
     expect(find.text('Every day at 8:00 AM'), findsOneWidget);
     await t.tap(find.byTooltip('More'));
     await settle(t);
@@ -247,8 +250,12 @@ void main() {
     await pump(t, book);
     await t.tap(find.text('Read'));
     await settle(t);
+    await t.tap(find.byTooltip('Edit habit'));
+    await settle(t);
     await t.tap(find.text('Delete habit'));
     await settle(t);
+    // Its page left with it.
+    expect(find.byType(HabitPage), findsNothing);
     expect(find.byType(HabitRing), findsNothing);
     await t.tap(find.text('Undo'));
     await settle(t);
@@ -296,6 +303,9 @@ void main() {
     await t.drag(find.byType(HabitsCard), const Offset(0, -150));
     await settle(t);
     await t.tap(find.text('Drink water'));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    await t.tap(find.byTooltip('Edit habit'));
     await settle(t);
     await t.ensureVisible(find.text('Pick days'));
     await t.tap(find.text('Pick days'));
