@@ -30,6 +30,10 @@ object HabitStore {
         val lower: String = o.optString("lower", name)
         val rests: Boolean = o.optBoolean("rests")
         val ask: String = o.optString("ask", name)
+        val cue: String = o.optString("cue")
+
+        /** Its reminder stays on the lock screen until done. */
+        val keep: Boolean = o.optBoolean("keep")
         val reminds get() = remindAt.isNotEmpty()
         val counted get() = goal > 1
 
@@ -127,6 +131,10 @@ object HabitStore {
 
     fun addOne(context: Context, id: String, day: Long) =
         change(context, id, day) { _, now -> now + 1 }
+
+    /** Undo: the day as it was. */
+    fun put(context: Context, id: String, day: Long, amount: Int) =
+        change(context, id, day) { _, _ -> amount }
 
     @Synchronized
     private fun change(context: Context, id: String, day: Long, next: (Habit, Int) -> Int) {

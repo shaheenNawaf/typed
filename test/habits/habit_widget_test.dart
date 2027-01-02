@@ -41,6 +41,8 @@ void main() {
       final h = only(book);
       expect(h['short'], 'Read');
       expect(h['title'], 'After dinner, read 10 pages');
+      expect(h['cue'], 'After dinner');
+      expect(h.containsKey('keep'), isFalse);
       expect(h['time'], '21:30');
       expect(h['remindAt'], ['21:30']);
       expect(h['run'], 2, reason: 'today is counted over there');
@@ -152,11 +154,17 @@ void main() {
   test('reminder settings survive saving', () {
     final book = HabitBook()
       ..create(name: 'Read', remindTimes: ['21:30'], remind: true);
-    book.habits.single.remindAnyway = true;
+    book.habits.single
+      ..remindAnyway = true
+      ..keepReminder = true;
+    expect(only(book)['keep'], isTrue);
+    book.habits.single.remind = false;
+    expect(only(book).containsKey('keep'), isFalse);
+    book.habits.single.remind = true;
     final back = HabitBook.fromJson(
       (jsonDecode(jsonEncode(book.toJson())) as Map).cast<String, dynamic>(),
     ).habits.single;
-    expect((back.remind, back.remindAnyway), (true, true));
+    expect((back.remind, back.remindAnyway, back.keepReminder), (true, true, true));
   });
 
   group('the switch', () {
@@ -208,7 +216,19 @@ void main() {
       expect(find.byType(TimePickerDialog), findsOneWidget);
       await t.tap(find.text('OK'));
       await t.pumpAndSettle();
-      expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(t.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    });
+
+    testWidgets('can keep the reminder until done', (t) async {
+      await open(t, habit(times: ['21:30']));
+      expect(find.text('Keep until done'), findsNothing);
+      await t.tap(find.text('Remind me'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keep until done'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Save habit'));
+      await t.pumpAndSettle();
+      expect((draft!.remind, draft!.keepReminder), (true, true));
     });
 
     testWidgets('rests once the habit runs on its own', (t) async {
@@ -225,7 +245,7 @@ void main() {
       await t.tap(find.byType(Switch));
       await t.pumpAndSettle();
       expect(find.text('Remind me'), findsOneWidget);
-      expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(t.widget<Switch>(find.byType(Switch).first).value, isTrue);
     });
   });
 }

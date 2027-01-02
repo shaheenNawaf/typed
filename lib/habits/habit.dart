@@ -61,6 +61,9 @@ class Habit {
   /// Keep ringing even though the habit runs on its own.
   bool remindAnyway;
 
+  /// The reminder stays on the lock screen until the habit is done.
+  bool keepReminder;
+
   /// The user's own "when/where" ("after morning coffee"). Reminders lead
   /// with it so they read as the user's plan, not a generic ping.
   String cue;
@@ -102,6 +105,7 @@ class Habit {
     List<String>? remindTimes,
     this.remind = false,
     this.remindAnyway = false,
+    this.keepReminder = false,
     this.cue = '',
     this.sortOrder = 0,
     required this.createdAt,
@@ -210,6 +214,7 @@ class Habit {
     if (remindTimes.isNotEmpty) 'remindTimes': remindTimes,
     if (remind) 'remind': true,
     if (remindAnyway) 'remindAnyway': true,
+    if (keepReminder) 'keepReminder': true,
     if (cue.isNotEmpty) 'cue': cue,
     'sortOrder': sortOrder,
     'createdAt': createdAt,
@@ -240,6 +245,7 @@ class Habit {
     ],
     remind: json['remind'] as bool? ?? false,
     remindAnyway: json['remindAnyway'] as bool? ?? false,
+    keepReminder: json['keepReminder'] as bool? ?? false,
     cue: json['cue'] as String? ?? '',
     sortOrder: json['sortOrder'] as int? ?? 0,
     createdAt: json['createdAt'] as int? ?? todayEpochDay(),

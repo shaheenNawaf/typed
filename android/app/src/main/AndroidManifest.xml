@@ -147,6 +147,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".TaskActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".TodoListWidget"
             android:exported="true"
             android:label="@string/widget_label_todo">

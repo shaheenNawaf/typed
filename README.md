@@ -43,8 +43,8 @@ It is designed around a simple idea: notes should be easy to start, useful to re
 - Recurring transactions preserve their type and metadata.
 - JSON backups and finance CSV exports are supported.
 - Android home-screen widgets: quick capture, recent notes, to-dos, Today (tasks and habits), Habits, Money, and writing streak.
-- Habit reminders on Android, with Done and In an hour on the notification, a question the
-  morning after a miss, what is left in the evening, and help when the phone holds them back.
+- Habit and task reminders on Android, with Done and In an hour on the notification, that can
+  stay on the lock screen until done. For habits also a question the morning after a miss, what is left in the evening, and help when the phone holds them back.
 - Receipt OCR and image insertion are available on supported native platforms.
 
 ## Product Direction

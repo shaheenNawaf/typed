@@ -95,7 +95,9 @@ Map<String, dynamic> habitsPayload(HabitBook book, int today) => {
         if (h.remind) 'remindAt': _validTimes(h),
         // Stays quiet, until two days in a row are missed.
         if (h.remind && !h.remindAnyway && h.isAutomatic) 'rests': true,
+        if (h.remind && h.keepReminder) 'keep': true,
         'title': reminderTitle(h),
+        if (h.cue.trim().isNotEmpty) 'cue': cuePhrase(h.cue),
         'lower': lowerFirst(h.name),
         if (h.remind) 'ask': askTitle(h),
         if (h.isCounted) 'add': addWords(h.unit),

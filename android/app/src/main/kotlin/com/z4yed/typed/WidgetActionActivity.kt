@@ -57,7 +57,10 @@ object WidgetTodoStore {
     /** Read (and cleared) by Dart; keep in sync with HomeScreen. */
     private const val PENDING_KEY = "flutter.widget_pending_toggles_v1"
 
-    fun toggle(context: Context, noteId: String, text: String, doneAtTap: Boolean) {
+    /** [always]: from a reminder, whose task may be on neither widget. */
+    fun toggle(
+        context: Context, noteId: String, text: String, doneAtTap: Boolean, always: Boolean = false,
+    ) {
         val prefs = context.getSharedPreferences(WidgetHelper.PREFS_NAME, Context.MODE_PRIVATE)
         // The same task may show in both the To-do and Today widgets; it
         // flips in each so neither shows a stale state.
@@ -66,7 +69,7 @@ object WidgetTodoStore {
         val flippedTodo = flip(items, noteId, text, doneAtTap)
         val flippedToday = flip(today, noteId, text, doneAtTap)
         // No row in the tapped state: a launcher replaying a stale click.
-        if (!flippedTodo && !flippedToday) return
+        if (!flippedTodo && !flippedToday && !always) return
 
         val pending = parseArray(prefs.getString(PENDING_KEY, null)).put(
             JSONObject()
@@ -80,6 +83,7 @@ object WidgetTodoStore {
             .putString(TODAY_KEY, today.toString())
             .putString(PENDING_KEY, pending.toString())
             .commit()
+        TaskReminders.ticked(context, noteId, text, done = !doneAtTap)
 
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, TodoListWidget::class.java))

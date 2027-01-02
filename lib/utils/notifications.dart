@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,6 +67,37 @@ class NotificationService {
   /// record each in prefs so they can be cancelled when the task goes.
   static const _taskBaseId = 5000;
   static const _taskKey = 'task_reminders_v1';
+
+  /// Android shows these itself (TaskReminders.kt), with Done on them; the
+  /// records are all it needs.
+  static bool get _nativeTasks =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static const _channel = MethodChannel('com.z4yed.typed/widget');
+
+  static Future<void> _tasksChanged() async {
+    if (!_nativeTasks) return;
+    try {
+      await _channel.invokeMethod<void>('refreshWidgets');
+    } catch (_) {
+      // It reads them again on its next refresh.
+    }
+  }
+
+  /// What the Android side shows and finds the task by.
+  @visibleForTesting
+  static Map<String, dynamic> nativeTask(
+    String line,
+    String noteTitle,
+    DateTime at,
+  ) => {
+    'text': stripInlineMarkdown(line),
+    'name': stripInlineMarkdown(_taskName(line)),
+    if (noteTitle.isNotEmpty) 'from': 'From $noteTitle',
+    'ms': at.millisecondsSinceEpoch,
+  };
+
+  // "Call the dentist — Tue, Oct 20, 3 PM" → "Call the dentist".
+  static String _taskName(String line) => line.split(' — ').first.trim();
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
@@ -237,36 +269,23 @@ class NotificationService {
     if (defaultTargetPlatform == TargetPlatform.linux) return false;
     await requestPermission();
     final id = _taskId(noteId, line);
-    // "Call the dentist — Tue, Oct 20, 3 PM" → "Call the dentist".
-    final task = line.split(' — ').first.trim();
+    final task = _taskName(line);
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      final exact = await android?.canScheduleExactNotifications() ?? false;
-      await _plugin.zonedSchedule(
-        id,
-        task,
-        noteTitle.isEmpty ? 'Reminder' : 'From $noteTitle',
-        tz.TZDateTime.from(at, tz.local),
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'typed_task_reminders',
-            'Task reminders',
-            channelDescription: 'Reminders for tasks with a time',
-            importance: Importance.high,
-            priority: Priority.high,
+      if (!_nativeTasks) {
+        await _plugin.zonedSchedule(
+          id,
+          task,
+          noteTitle.isEmpty ? 'Reminder' : 'From $noteTitle',
+          tz.TZDateTime.from(at, tz.local),
+          const NotificationDetails(
+            iOS: DarwinNotificationDetails(),
+            macOS: DarwinNotificationDetails(),
+            windows: WindowsNotificationDetails(),
           ),
-          iOS: DarwinNotificationDetails(),
-          macOS: DarwinNotificationDetails(),
-          windows: WindowsNotificationDetails(),
-        ),
-        // Exact when the user allows it (Settings → Alarms & reminders);
-        // otherwise Android's slightly flexible timing.
-        androidScheduleMode: exact
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: 'open:$noteId',
-      );
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'open:$noteId',
+        );
+      }
     } catch (_) {
       return false;
     }
@@ -279,10 +298,12 @@ class NotificationService {
           'noteId': noteId,
           'line': line,
           'at': at.toIso8601String(),
+          if (_nativeTasks) ...nativeTask(line, noteTitle, at),
         });
       await prefs.setString(_taskKey, jsonEncode(all));
       _publishTaskReminders(all);
     });
+    await _tasksChanged();
     return true;
   }
 
@@ -300,7 +321,8 @@ class NotificationService {
   }
 
   /// Cancels reminders whose task was ticked, edited away, deleted, or
-  /// whose note is gone; forgets ones already past.
+  /// whose note is gone; forgets ones already past. On Android those may
+  /// still be waiting on screen, so they are kept for a day.
   Future<void> _reconcileTaskReminders(List<Note> notes) =>
       _serialTasks(() => _reconcileTaskRemindersNow(notes));
 
@@ -321,12 +343,23 @@ class NotificationService {
         try {
           await _plugin.cancel(r['id'] as int);
         } catch (_) {}
-      } else if (at != null && at.isAfter(now)) {
+      } else if (at != null &&
+          at.isAfter(_nativeTasks ? now.subtract(const Duration(days: 1)) : now)) {
+        if (_nativeTasks && r['ms'] == null) {
+          // Set by an earlier Typed, through the plugin.
+          try {
+            await _plugin.cancel(r['id'] as int);
+          } catch (_) {}
+          r.addAll(nativeTask(r['line'] as String, note.title, at));
+        }
         keep.add(r);
       }
     }
-    await prefs.setString(_taskKey, jsonEncode(keep));
+    final was = prefs.getString(_taskKey);
+    final next = jsonEncode(keep);
+    await prefs.setString(_taskKey, next);
     _publishTaskReminders(keep);
+    if (next != was) await _tasksChanged();
   }
 
   Future<void> sync({

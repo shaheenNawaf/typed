@@ -11,6 +11,9 @@ class HabitDraft {
 
   /// Switched on for a habit that runs on its own.
   final bool remindAnyway;
+
+  /// Stays on the lock screen until done.
+  final bool keepReminder;
   final HabitFrequency frequency;
   final List<int> customDays;
   final int timesPerWeek;
@@ -23,6 +26,7 @@ class HabitDraft {
     this.time,
     this.remind = false,
     this.remindAnyway = false,
+    this.keepReminder = false,
     this.frequency = HabitFrequency.daily,
     this.customDays = const [],
     this.timesPerWeek = 3,
@@ -109,6 +113,7 @@ class _HabitSheetState extends State<HabitSheet> {
   late String? _time = widget.habit?.remindTimes.firstOrNull;
   late bool _remind = widget.habit?.remind ?? false;
   late bool _remindAnyway = widget.habit?.remindAnyway ?? false;
+  late bool _keep = widget.habit?.keepReminder ?? false;
   late final bool _automatic =
       widget.habit?.remindersFaded(todayEpochDay()) ?? false;
   bool get _resting => _remind && _automatic && !_remindAnyway;
@@ -202,26 +207,59 @@ class _HabitSheetState extends State<HabitSheet> {
   }
 
   Widget _reminder(BuildContext context) {
+    final on = _remind && !_resting;
+    return Column(
+      children: [
+        _switchRow(
+          context,
+          icon: _resting
+              ? Icons.notifications_paused_outlined
+              : Icons.notifications_none_rounded,
+          label: _resting ? 'You do this on your own now' : 'Remind me',
+          value: on,
+          onChanged: _setRemind,
+        ),
+        EaseSize(
+          duration: AppMotion.fast,
+          alignment: Alignment.topCenter,
+          child: on
+              ? _switchRow(
+                  context,
+                  icon: Icons.push_pin_outlined,
+                  label: 'Keep until done',
+                  value: _keep,
+                  onChanged: (keep) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _keep = keep);
+                  },
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
+
+  Widget _switchRow(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
     final c = context.colors;
     return MergeSemantics(
       child: InkWell(
-        onTap: () => _setRemind(!_remind || _resting),
+        onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(
             children: [
-              Icon(
-                _resting
-                    ? Icons.notifications_paused_outlined
-                    : Icons.notifications_none_rounded,
-                size: 22,
-                color: _remind && !_resting ? c.accent : c.muted,
-              ),
+              Icon(icon, size: 22, color: value ? c.accent : c.muted),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  _resting ? 'You do this on your own now' : 'Remind me',
+                  label,
                   style: TextStyle(
                     fontSize: AppType.t15,
                     fontWeight: FontWeight.w500,
@@ -229,7 +267,7 @@ class _HabitSheetState extends State<HabitSheet> {
                   ),
                 ),
               ),
-              Switch(value: _remind && !_resting, onChanged: _setRemind),
+              Switch(value: value, onChanged: onChanged),
             ],
           ),
         ),
@@ -282,6 +320,7 @@ class _HabitSheetState extends State<HabitSheet> {
         time: _time,
         remind: _remind && _time != null,
         remindAnyway: _remindAnyway,
+        keepReminder: _keep,
         frequency: _frequency,
         customDays: _days.toList()..sort(),
         timesPerWeek: _times,

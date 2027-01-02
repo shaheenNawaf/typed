@@ -218,13 +218,20 @@ itself with written rules, not the model. No outlined capture box anywhere.
   card sits on top and the latest expenses below it. Typed's logo is the button that adds an
   expense. What is left in total shows only when wider than four cells. An amount shrinks to
   fit; it is never cut short.
-- **Reminders.** The cue first ("After dinner, read 10 pages"), then one true line or none.
-  No guilt. Nothing once it's done.
+- **Reminders.** A page with window light on it, in the habit's colour (a task's is violet):
+  the name as large as fits, whole words, with the full stop of `t.` beside it; then one true
+  line, or the cue. No guilt. Film grain in the shade only. Each more of a counted habit lets
+  the light in further. Touching the page marks it.
+- **Keep until done.** A switch under Remind me, off at first. The reminder sounds once and
+  stays until it is done, put off or the day is over. Swiped away, it returns once, an hour
+  later and silent. A task's reminder always does this.
 - **Check-ins.** At most one a day, and only for someone who uses reminders. The morning after
   one missed day: "Did you stretch yesterday?". In the evening: "Two left for today", with
   every open habit in one message. Times follow the hours the person usually ticks at (9 AM
   and 8:30 PM until there are five days to go by), never the country.
-- **After Done.** One true line ("Done. 13 days in a row"), silent, gone in six seconds.
+- **After Done.** The light crosses the page and a marker line goes through the name, once, in
+  under half a second; still when the phone has animations off. One true line ("13 days in a
+  row") and Undo, silent, gone in six seconds.
 - **Held back.** When a reminder comes over half an hour late or can't be shown, Home gets a
   quiet row, "A reminder was held back · Fix it", to the phone's settings. Its X is for good.
 

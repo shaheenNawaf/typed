@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -24,11 +26,22 @@ import java.util.Calendar
  * them a day: a question the morning after a miss ([ask]), and what is still
  * open in the evening ([left]). Their times follow the hours habits are
  * usually ticked at ([usual]).
+ *
+ * A habit set to keep its reminder gets one that stays until it is done, put
+ * off or the day is over. Swiped away it returns once, without a sound.
  */
 object HabitReminders {
     private const val PREFS = "habit_reminders"
     private const val AT = "at"
     private const val LATER = "later"
+
+    /** Reminders staying until done, and ones that came back: habit to day. */
+    private const val KEPT = "kept"
+    private const val BACK = "back"
+
+    /** On a notification: its day, and everything it was drawn from. */
+    private const val DAY = "day"
+    private const val LOOK = "look"
     private const val CHANNEL = "typed_habits"
     private const val CHECKS = "typed_habit_checks"
     private const val TAG = "habit"
@@ -39,7 +52,10 @@ object HabitReminders {
     private const val NUDGE = "nudge"
     private const val NUDGED = "nudged"
     private const val TICKS = "ticks"
-    private const val HOUR = 3_600_000L
+    const val HOUR = 3_600_000L
+
+    /** The habit whose own button was just pressed: [answered] speaks for it. */
+    private var answering: String? = null
 
     /** Older than this (the phone was off), a reminder is dropped. */
     private const val FRESH = 3 * HOUR
@@ -52,6 +68,7 @@ object HabitReminders {
      * kept, unless the clock itself changed ([restart]).
      */
     fun sync(context: Context, restart: Boolean = false) {
+        TaskReminders.sync(context)
         val book = HabitStore.load(context)
         val now = System.currentTimeMillis()
         noteTick(context, book)
@@ -80,38 +97,88 @@ object HabitReminders {
             val snoozed = later.optLong(h.id, 0)
             val isLater = snoozed in 1..at
             if (isLater) later.remove(h.id)
-            if (now - at > FRESH) continue
             // A reminder put off past midnight is still about its own day.
             val day = if (isLater) dayOf(snoozed - HOUR) else dayOf(at)
-            if ((isLater || instants(h, day).contains(at)) && wanted(book, h, day)) {
-                show(context, book, h, day)
+            // One that stays until done is worth showing all day.
+            val keeps = h.keep && day == dayOf(now)
+            if (now - at > FRESH && !keeps) continue
+            val due = isLater || instants(h, day).any { it == at || keeps && it in at..now }
+            if (due && wanted(book, h, day)) {
+                val returns = isLater && json(context, BACK).optLong(h.id) == day
+                show(context, book, h, day, quiet = returns)
             }
         }
         prefs(context).edit().putString(LATER, later.toString()).commit()
         if (now - at <= FRESH && dayOf(now) == dayOf(at)) {
             when (prefs(context).getString(NUDGE, null)) {
                 ASK -> ask(context, book, dayOf(at))
-                LEFT -> left(context, book, dayOf(at))
+                LEFT -> evening(context, book, dayOf(at))
             }
         }
         armNext(context, book, maxOf(at, now - FRESH))
     }
 
     fun inAnHour(context: Context, id: String) {
-        val later = later(context).put(id, System.currentTimeMillis() + HOUR)
-        prefs(context).edit().putString(LATER, later.toString()).commit()
+        later(context, id)
+        mark(context, BACK, id, null)
         dismiss(context, id)
         sync(context)
     }
 
+    private fun later(context: Context, id: String) {
+        val later = later(context).put(id, System.currentTimeMillis() + HOUR)
+        prefs(context).edit().putString(LATER, later.toString()).commit()
+    }
+
+    /**
+     * A kept one was swiped away. Once, that may be an accident: it returns in
+     * an hour, in silence. Android says the same when its time runs out.
+     */
+    fun swiped(context: Context, id: String, day: Long) {
+        mark(context, KEPT, id, null)
+        if (day == WidgetHelper.localEpochDay() && json(context, BACK).optLong(id) != day &&
+            dayOf(System.currentTimeMillis() + HOUR) == day
+        ) {
+            mark(context, BACK, id, day)
+            later(context, id)
+        }
+        sync(context)
+    }
+
+    /** A restart or an update of Typed clears what was waiting. */
+    fun restore(context: Context) {
+        val book = HabitStore.load(context)
+        val today = WidgetHelper.localEpochDay()
+        for (h in book.habits) {
+            if (h.keep && keeping(context, h.id, today) && wanted(book, h, today) &&
+                active(context).none { it.tag == TAG && it.id == h.id.hashCode() }
+            ) {
+                show(context, book, h, today, quiet = true)
+            }
+        }
+        TaskReminders.sync(context, restore = true)
+    }
+
+    /** Runs [change], then shows on [id]'s reminder what came of it. */
+    fun answer(context: Context, id: String, day: Long, change: () -> Unit) {
+        val was = HabitStore.load(context).habits.firstOrNull { it.id == id }?.amount(day) ?: 0
+        answering = id
+        try {
+            change()
+        } finally {
+            answering = null
+        }
+        answered(context, id, day, was)
+    }
+
     /** After a tap on the notification's own button: gone, or brought up to date. */
-    fun answered(context: Context, id: String, day: Long) {
+    private fun answered(context: Context, id: String, day: Long, was: Int) {
         val book = HabitStore.load(context)
         val habit = book.habits.firstOrNull { it.id == id }
         when {
             habit == null -> dismiss(context, id)
-            habit.done(day) -> praise(context, book, habit, day)
-            else -> show(context, book, habit, day)
+            habit.done(day) -> praise(context, book, habit, day, was)
+            else -> show(context, book, habit, day, quiet = true)
         }
     }
 
@@ -119,11 +186,11 @@ object HabitReminders {
 
     /** "Did both": everything the evening message was about. */
     fun finishLeft(context: Context, day: Long) {
-        val left = HabitStore.load(context).left(day)
+        val left = left(context, HabitStore.load(context), day)
         for (h in left) HabitStore.finish(context, h.id, day)
         manager(context).cancel(LEFT, 0)
         val last = left.maxByOrNull { it.runIfDone(day) } ?: return
-        praise(context, HabitStore.load(context), last, day, alone = left.size == 1)
+        praise(context, HabitStore.load(context), last, day, 0, alone = left.size == 1)
     }
 
     private fun wanted(book: HabitStore.Book, h: HabitStore.Habit, day: Long) = when {
@@ -145,7 +212,7 @@ object HabitReminders {
             (today..today + 1).flatMap {
                 listOf(
                     instant(usual(context, it, first = true), it) to ASK,
-                    instant(evening(context, book, it), it) to LEFT,
+                    instant(eveningAt(context, book, it), it) to LEFT,
                 )
             }.filter { it.first > after }.minByOrNull { it.first }
         }
@@ -155,7 +222,7 @@ object HabitReminders {
 
     private fun instants(h: HabitStore.Habit, day: Long) = h.remindAt.map { instant(it, day) }
 
-    private fun instant(minutes: Int, day: Long) =
+    fun instant(minutes: Int, day: Long) =
         Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, (day - WidgetHelper.localEpochDay()).toInt())
             set(Calendar.HOUR_OF_DAY, minutes / 60)
@@ -212,7 +279,7 @@ object HabitReminders {
     }
 
     /** Half an hour past the usual last tick, and an hour past any reminder. */
-    private fun evening(context: Context, book: HabitStore.Book, day: Long): Int {
+    private fun eveningAt(context: Context, book: HabitStore.Book, day: Long): Int {
         val reminded = book.habits.filter { it.due(day) }.flatMap { it.remindAt }.maxOrNull() ?: 0
         return maxOf(usual(context, day, first = false), reminded + 60).coerceAtMost(LATEST)
     }
@@ -241,9 +308,13 @@ object HabitReminders {
         )
     }
 
+    /** Still open on [day], without the ones whose own reminder is waiting. */
+    private fun left(context: Context, book: HabitStore.Book, day: Long) =
+        book.left(day).filter { !keeping(context, it.id, day) }
+
     /** Everything still open, in one message, if a reminder went unanswered. */
-    private fun left(context: Context, book: HabitStore.Book, day: Long) {
-        val left = book.left(day)
+    private fun evening(context: Context, book: HabitStore.Book, day: Long) {
+        val left = left(context, book, day)
         val later = later(context)
         val asked = left.any { h ->
             h.reminds && (!h.rests || h.slipped(day)) && !later.has(h.id) &&
@@ -284,14 +355,16 @@ object HabitReminders {
     }
 
     /**
-     * After Done: what is true now, then gone by itself. No sound. [alone] is
-     * false when it stands for several.
+     * After Done: the line goes through the name, with what is true now under
+     * it, then gone by itself. No sound. [was] is the day's amount before, for
+     * Undo. [alone] is false when it stands for several.
      */
     private fun praise(
         context: Context,
         book: HabitStore.Book,
         h: HabitStore.Habit,
         day: Long,
+        was: Int,
         alone: Boolean = true,
     ) {
         val today = WidgetHelper.localEpochDay()
@@ -306,18 +379,25 @@ object HabitReminders {
         }
         val all = alone && day == today && book.habits.count { it.due(day) && !it.weekly } > 1 &&
             book.left(day).isEmpty()
-        post(
-            context, TAG, h.id.hashCode(),
-            builder(context, CHANNEL)
-                .setContentTitle(if (fact.isEmpty()) "Done" else "Done. $fact")
-                .setContentText(if (all) "That’s everything for today." else null)
-                .setContentIntent(openIntent(context, h.id))
-                .setSilent(true)
-                .setTimeoutAfter(PRAISE),
-        )
+        mark(context, KEPT, h.id, null)
+        val n = builder(context, CHANNEL)
+            .setContentTitle(if (fact.isEmpty()) "Done" else "Done. $fact")
+            .setContentText(if (all) "That’s everything for today." else null)
+            .setContentIntent(openIntent(context, h.id))
+            .setSilent(true)
+            .setTimeoutAfter(PRAISE)
+        if (alone) {
+            val before = line(book, h, day).trimEnd('.').ifEmpty { h.cue }
+            ReminderArt.done(context, n, h.hue, h.name, before, if (all) "That’s everything for today" else fact.ifEmpty { h.cue })
+        }
+        // The whole page is a button, so a touch in a pocket can be taken back.
+        if (alone && day == today) {
+            n.addAction(0, "Undo", HabitActionReceiver.intent(context, HabitActionReceiver.UNDO, h.id, day, was))
+        }
+        post(context, TAG, h.id.hashCode(), n)
     }
 
-    private const val PRAISE = 6_000L
+    const val PRAISE = 6_000L
 
     private fun dayOf(ms: Long) =
         WidgetHelper.localEpochDay(Calendar.getInstance().apply { timeInMillis = ms })
@@ -326,8 +406,12 @@ object HabitReminders {
 
     private fun arm(context: Context, at: Long, nudge: String?) {
         prefs(context).edit().putLong(AT, at).putString(NUDGE, nudge).commit()
+        setAlarm(context, at, HabitActionReceiver.intent(context, HabitActionReceiver.FIRE))
+    }
+
+    /** Sets the one alarm [pending] stands for; 0 for none. */
+    fun setAlarm(context: Context, at: Long, pending: PendingIntent) {
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pending = HabitActionReceiver.intent(context, HabitActionReceiver.FIRE)
         if (at == 0L) return alarms.cancel(pending)
         // To the minute where the user allows it (Alarms & reminders);
         // otherwise Android picks a moment close to it.
@@ -355,37 +439,72 @@ object HabitReminders {
         return when {
             run > 1 -> "$run days in a row so far."
             run == 0 && h.due(day - 1) && h.done(day - 2) ->
-                "Yesterday got away. Today’s a good day to pick it up."
+                "Today’s a good day to pick it up."
             else -> ""
         }
     }
 
-    private fun show(context: Context, book: HabitStore.Book, h: HabitStore.Habit, day: Long) {
+    private fun look(book: HabitStore.Book, h: HabitStore.Habit, day: Long) =
+        listOf(h.title, h.hue, h.goal, h.amount(day), h.add, h.keep, line(book, h, day)).joinToString("|")
+
+    private fun show(
+        context: Context, book: HabitStore.Book, h: HabitStore.Habit, day: Long, quiet: Boolean = false,
+    ) {
         val line = line(book, h, day)
-        val answer = if (h.counted) HabitActionReceiver.ADD else HabitActionReceiver.DONE
-        post(
-            context, TAG, h.id.hashCode(),
-            builder(context, CHANNEL)
-                .setContentTitle(h.title)
-                .setContentText(line.ifEmpty { null })
-                .setContentIntent(openIntent(context, h.id))
-                .addAction(
-                    0,
-                    if (h.counted) h.add else "Done",
-                    HabitActionReceiver.intent(context, answer, h.id, day),
-                )
-                .addAction(
-                    0,
-                    "In an hour",
-                    HabitActionReceiver.intent(context, HabitActionReceiver.LATER, h.id, day),
-                ),
+        val answer = HabitActionReceiver.intent(
+            context, if (h.counted) HabitActionReceiver.ADD else HabitActionReceiver.DONE, h.id, day,
         )
+        val words = if (h.counted) h.add else "Done"
+        val n = builder(context, CHANNEL)
+            .setContentTitle(h.title)
+            .setContentText(line.ifEmpty { null })
+            .setContentIntent(openIntent(context, h.id))
+            .setSilent(quiet)
+            .addExtras(Bundle().apply {
+                putLong(DAY, day)
+                putString(LOOK, look(book, h, day))
+            })
+            .addAction(0, words, answer)
+            .addAction(
+                0,
+                "In an hour",
+                HabitActionReceiver.intent(context, HabitActionReceiver.LATER, h.id, day),
+            )
+        ReminderArt.waiting(
+            context, n, h.hue, h.name, line.trimEnd('.').ifEmpty { h.cue },
+            h.amount(day).toFloat() / h.goal, answer, words,
+        )
+        // Put off past midnight it is yesterday's, and no longer stays.
+        val keep = h.keep && day == WidgetHelper.localEpochDay()
+        mark(context, KEPT, h.id, day.takeIf { keep })
+        if (keep) stay(n, HabitActionReceiver.intent(context, HabitActionReceiver.SWIPED, h.id, day))
+        post(context, TAG, h.id.hashCode(), n)
     }
+
+    /** Stays until answered, or the day is over. */
+    fun stay(n: NotificationCompat.Builder, swiped: PendingIntent) {
+        val midnight = instant(24 * 60, WidgetHelper.localEpochDay())
+        n.setOngoing(true)
+            .setAutoCancel(false)
+            .setDeleteIntent(swiped)
+            // A second into the next day, so it isn't taken for a swipe.
+            .setTimeoutAfter(midnight + 1000 - System.currentTimeMillis())
+    }
+
+    private fun keeping(context: Context, id: String, day: Long) = json(context, KEPT).optLong(id) == day
+
+    private fun mark(context: Context, key: String, id: String, day: Long?) {
+        val days = json(context, key)
+        if (day == null) days.remove(id) ?: return else days.put(id, day)
+        prefs(context).edit().putString(key, days.toString()).commit()
+    }
+
+    fun active(context: Context): List<StatusBarNotification> = manager(context).activeNotifications.toList()
 
     private fun manager(context: Context) =
         context.getSystemService(NotificationManager::class.java)
 
-    private fun builder(context: Context, channel: String) =
+    fun builder(context: Context, channel: String) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_typed)
             .setColor(ContextCompat.getColor(context, R.color.widget_accent))
@@ -397,7 +516,7 @@ object HabitReminders {
             // content says only that Typed has something.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
-    private fun post(context: Context, tag: String, id: Int, notification: NotificationCompat.Builder) {
+    fun post(context: Context, tag: String, id: Int, notification: NotificationCompat.Builder) {
         val manager = manager(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // Two, so either can be turned off in the phone's settings.
@@ -407,11 +526,15 @@ object HabitReminders {
             manager.createNotificationChannel(
                 NotificationChannel(CHECKS, "Habit check-ins", NotificationManager.IMPORTANCE_DEFAULT),
             )
+            manager.createNotificationChannel(
+                NotificationChannel(TaskReminders.CHANNEL, "Task reminders", NotificationManager.IMPORTANCE_HIGH),
+            )
         }
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return ReminderHealth.missed(context)
         }
-        manager.notify(tag, id, notification.build())
+        // Each its own group: bundled by Android, they turn into lines of text.
+        manager.notify(tag, id, notification.setGroup("$tag$id").build())
     }
 
     private fun openIntent(context: Context, id: String) = PendingIntent.getActivity(
@@ -425,18 +548,34 @@ object HabitReminders {
         WidgetHelper.PENDING_INTENT_FLAGS,
     )
 
-    private fun dismiss(context: Context, id: String) = manager(context).cancel(TAG, id.hashCode())
+    private fun dismiss(context: Context, id: String) {
+        mark(context, KEPT, id, null)
+        manager(context).cancel(TAG, id.hashCode())
+    }
 
     private fun dismissDone(context: Context, book: HabitStore.Book) {
         val today = WidgetHelper.localEpochDay()
         for (h in book.habits) {
-            if (h.done(today)) dismiss(context, h.id)
+            if (h.done(today) && h.id != answering) dismiss(context, h.id)
             if (h.done(today - 1)) manager(context).cancel(ASK, h.id.hashCode())
         }
+        // A reminder on screen follows the habit: a glass added on the widget,
+        // a new name, no longer wanted.
+        for (n in active(context)) {
+            val look = n.notification.extras.getString(LOOK)?.takeIf { n.tag == TAG } ?: continue
+            val day = n.notification.extras.getLong(DAY)
+            val h = book.habits.firstOrNull { it.id.hashCode() == n.id }
+            when {
+                h != null && h.id == answering -> Unit
+                h == null -> manager(context).cancel(TAG, n.id)
+                !h.reminds || !wanted(book, h, day) -> dismiss(context, h.id)
+                look != look(book, h, day) -> show(context, book, h, day, quiet = true)
+            }
+        }
         // The evening message keeps count while it is there.
-        val shown = manager(context).activeNotifications.any { it.tag == LEFT }
+        val shown = active(context).any { it.tag == LEFT }
         if (!shown) return
-        val left = if (prefs(context).getLong(NUDGED, 0) == today) book.left(today) else emptyList()
+        val left = if (prefs(context).getLong(NUDGED, 0) == today) left(context, book, today) else emptyList()
         if (left.isEmpty()) manager(context).cancel(LEFT, 0) else showLeft(context, left, today, quiet = true)
     }
 }
@@ -452,13 +591,11 @@ class HabitActionReceiver : BroadcastReceiver() {
             LATER -> HabitReminders.inAnHour(context, id)
             DIDNT -> HabitReminders.notYesterday(context, id)
             ALL -> HabitReminders.finishLeft(context, day)
-            DONE, DID -> {
-                HabitStore.finish(context, id, day)
-                HabitReminders.answered(context, id, day)
-            }
-            ADD -> {
-                HabitStore.addOne(context, id, day)
-                HabitReminders.answered(context, id, day)
+            SWIPED -> HabitReminders.swiped(context, id, day)
+            DONE, DID -> HabitReminders.answer(context, id, day) { HabitStore.finish(context, id, day) }
+            ADD -> HabitReminders.answer(context, id, day) { HabitStore.addOne(context, id, day) }
+            UNDO -> HabitReminders.answer(context, id, day) {
+                HabitStore.put(context, id, day, intent.getIntExtra(WAS, 0))
             }
         }
     }
@@ -472,16 +609,22 @@ class HabitActionReceiver : BroadcastReceiver() {
         const val DID = "com.z4yed.typed.HABIT_DID"
         const val DIDNT = "com.z4yed.typed.HABIT_DIDNT"
         const val ALL = "com.z4yed.typed.HABIT_ALL"
+        const val SWIPED = "com.z4yed.typed.HABIT_SWIPED"
+        const val UNDO = "com.z4yed.typed.HABIT_UNDO"
         private const val DAY = "day"
+        private const val WAS = "was"
 
         /** The habit goes in the data, which keeps each one's intent apart. */
-        fun intent(context: Context, action: String, id: String? = null, day: Long? = null): PendingIntent =
+        fun intent(
+            context: Context, action: String, id: String? = null, day: Long? = null, was: Int = 0,
+        ): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
                 0,
                 Intent(context, HabitActionReceiver::class.java).setAction(action).apply {
                     if (id != null) data = Uri.fromParts("habit", id, null)
                     if (day != null) putExtra(DAY, day)
+                    putExtra(WAS, was)
                 },
                 WidgetHelper.PENDING_INTENT_FLAGS,
             )

@@ -1062,6 +1062,7 @@ class _HomeScreenState extends State<HomeScreen>
           cue: d.cue,
           remindTimes: [?d.time],
           remind: d.remind,
+          keepReminder: d.keepReminder,
           frequency: d.frequency,
           customDays: d.customDays,
           timesPerWeek: d.timesPerWeek,
@@ -1092,6 +1093,7 @@ class _HomeScreenState extends State<HomeScreen>
         ..remindTimes = [?d.time, ...habit.remindTimes.skip(1)]
         ..remind = d.remind
         ..remindAnyway = d.remindAnyway
+        ..keepReminder = d.keepReminder
         ..frequency = d.frequency
         ..customDays = d.customDays
         ..timesPerWeek = d.timesPerWeek

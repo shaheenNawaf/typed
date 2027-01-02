@@ -26,6 +26,11 @@ class WidgetBootReceiver : BroadcastReceiver() {
                 HabitReminders.sync(context, restart = true)
             }
             WidgetHelper.refreshAll(context)
+            if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+            ) {
+                HabitReminders.restore(context)
+            }
         }
     }
 }
