@@ -970,10 +970,7 @@ class _NowLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final h = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    final time =
-        '$h:${now.minute.toString().padLeft(2, '0')} '
-        '${now.hour < 12 ? 'AM' : 'PM'}';
+    final time = clockText(now.hour, now.minute);
     final at = until;
     final free = at == null
         ? 'Nothing else today'

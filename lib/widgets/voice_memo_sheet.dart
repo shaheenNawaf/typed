@@ -1491,7 +1491,7 @@ class _VoiceMemoSheetState extends State<VoiceMemoSheet>
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
-                      when?.label ?? 'Add date',
+                      when?.shown ?? 'Add date',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

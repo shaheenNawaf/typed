@@ -82,6 +82,16 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
+                    "firstDayOfWeek" -> result.success(HabitStore.firstDayOfWeek())
+                    "reminderHealth" -> result.success(ReminderHealth.read(applicationContext))
+                    "reminderHealthSeen" -> {
+                        ReminderHealth.seen(applicationContext)
+                        result.success(null)
+                    }
+                    "openReminderSetting" -> {
+                        ReminderHealth.open(this, call.arguments as String)
+                        result.success(null)
+                    }
                     // Voice memos only run on an on-device recogniser. The
                     // speech plugin silently falls back to the default (often
                     // cloud) recogniser when there is none, so Dart asks first.

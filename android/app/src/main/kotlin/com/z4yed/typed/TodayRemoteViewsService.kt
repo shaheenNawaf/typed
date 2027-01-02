@@ -8,6 +8,7 @@ import android.widget.RemoteViewsService
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import android.text.format.DateFormat
 import java.util.Calendar
 import java.util.Locale
 
@@ -202,6 +203,7 @@ private class TodayFactory(
     }
 
     private fun clock(hour: Int, minute: Int): String {
+        if (DateFormat.is24HourFormat(context)) return "%02d:%02d".format(Locale.ENGLISH, hour, minute)
         val h = if (hour % 12 == 0) 12 else hour % 12
         return "$h:${minute.toString().padStart(2, '0')} ${if (hour < 12) "AM" else "PM"}"
     }

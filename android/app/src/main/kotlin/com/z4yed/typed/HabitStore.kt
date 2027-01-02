@@ -1,6 +1,7 @@
 package com.z4yed.typed
 
 import android.content.Context
+import androidx.core.text.util.LocalePreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,7 +27,10 @@ object HabitStore {
         val perWeek: Int = o.optInt("perWeek", 3)
         val title: String = o.optString("title", name)
         val add: String = o.optString("add", "Add one")
+        val lower: String = o.optString("lower", name)
         val rests: Boolean = o.optBoolean("rests")
+        val ask: String = o.optString("ask", name)
+        val reminds get() = remindAt.isNotEmpty()
         val counted get() = goal > 1
 
         /** Minutes into the day, -1 for any time. */
@@ -58,6 +62,11 @@ object HabitStore {
             return n
         }
 
+        /** The run once [day] is done, a made-up miss included. */
+        fun runIfDone(day: Long): Int =
+            o.optJSONObject("ifDone")?.optInt("$day", 0)?.takeIf { it > 0 }
+                ?: if (day < o.optLong("asOf")) o.optInt("run") else runBefore(day) + 1
+
         /** Two due days in a row missed: a resting reminder comes back. */
         fun slipped(day: Long): Boolean {
             val before = (day - 1 downTo day - 14).filter(::due).take(2)
@@ -65,19 +74,26 @@ object HabitStore {
         }
 
         fun set(day: Long, amount: Int) {
+            // Yesterday, after the run was counted: count it in.
+            if (day < o.optLong("asOf") && amount >= goal) {
+                o.put("run", runIfDone(day))
+                o.remove("ifDone")
+            }
             o.put("days", days.put("$day", amount))
         }
     }
 
-    class Book(val json: JSONObject) {
+    class Book(val json: JSONObject, private val firstDay: Int) {
         val habits: List<Habit> = json.optJSONArray("habits").let { a ->
             (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map(::Habit)
         }
-        private val mondayFirst = json.optBoolean("mondayFirst", true)
 
-        // Epoch day 0 was a Thursday.
-        fun weekStart(day: Long) = day - (day + if (mondayFirst) 3 else 4) % 7
-        val letters get() = if (mondayFirst) "MTWTFSS" else "SMTWTFS"
+        // Epoch day 0 was a Thursday (4).
+        fun weekStart(day: Long) = day - (day + 11 - firstDay) % 7
+        val letters get() = "MTWTFSS".let { it.drop(firstDay - 1) + it.take(firstDay - 1) }
+
+        /** Due on [day] and not done. An x-per-week habit is never owed. */
+        fun left(day: Long) = habits.filter { !it.weekly && it.due(day) && !it.done(day) }
     }
 
     private fun prefs(context: Context) =
@@ -89,7 +105,12 @@ object HabitStore {
         } catch (_: Exception) {
             JSONObject()
         },
+        firstDayOfWeek(),
     )
+
+    /** The phone's own, 1 = Monday to 7 = Sunday. */
+    fun firstDayOfWeek() = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        .indexOf(LocalePreferences.getFirstDayOfWeek()).coerceAtLeast(0) + 1
 
     /** One tap: another glass, done, or not done after all. */
     fun tap(context: Context, id: String) = change(context, id, WidgetHelper.localEpochDay()) { h, now ->

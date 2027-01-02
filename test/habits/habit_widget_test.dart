@@ -50,6 +50,21 @@ void main() {
       expect(jsonEncode(h), isNotEmpty);
     });
 
+    test('what the run becomes, a made-up miss included', () {
+      final book = HabitBook();
+      final h = book.create(name: 'Stretch', remind: true, today: today - 9);
+      for (final ago in [9, 8, 7, 6, 5, 4, 3, 2]) {
+        h.days[today - ago] = const HabitDay();
+      }
+      // Yesterday was missed: marking it goes on from eight.
+      expect(only(book)['ifDone'], {'${today - 1}': 9, '$today': 1});
+      h.days
+        ..remove(today - 2)
+        ..[today - 1] = const HabitDay();
+      // Missed the day before: today makes up for it.
+      expect(only(book)['ifDone'], {'$today': h.days.length + 1});
+    });
+
     test('a time without a reminder does not ring', () {
       final book = HabitBook()
         ..create(name: 'Gym', remindTimes: ['18:00'], today: today);

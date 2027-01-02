@@ -60,15 +60,11 @@ SpokenWhen moveToDay(SpokenWhen? when, DateTime day) => SpokenWhen(
 /// dropped when both ends share it). Empty without a clock time.
 String clockRange(SpokenWhen when) {
   if (when.hour == null) return '';
-  String fmt(int hr, int mn) {
-    final h = hr % 12 == 0 ? 12 : hr % 12;
-    return '$h:${mn.toString().padLeft(2, '0')} ${hr < 12 ? 'AM' : 'PM'}';
-  }
-
-  final start = fmt(when.hour!, when.minute ?? 0);
+  final start = clockText(when.hour!, when.minute ?? 0);
   final e = when.end;
   if (e == null || e.day != when.at.day) return start;
-  final end = fmt(e.hour, e.minute);
+  final end = clockText(e.hour, e.minute);
+  if (clock24) return '$start – $end';
   final same =
       start.substring(start.length - 2) == end.substring(end.length - 2);
   return '${same ? start.substring(0, start.length - 3) : start} – $end';

@@ -2,6 +2,7 @@ import '../utils/date_format.dart';
 import 'goal.dart';
 import 'habit.dart';
 import 'habit_dates.dart';
+import 'habit_insights.dart' show shortHabitName;
 import 'recovery_math.dart';
 import 'streak_math.dart';
 
@@ -68,14 +69,13 @@ String frequencyWords(
 
 String timesWords(int n) => n == 1 ? 'once' : '$n times';
 
-/// "21:30" as "9:30 PM"; null when it isn't a time of day.
+/// "21:30" as the phone writes times; null when it isn't a time of day.
 String? clockWords(String hhmm) {
   final p = hhmm.split(':');
   final h = p.length == 2 ? int.tryParse(p[0]) : null;
   final m = p.length == 2 ? int.tryParse(p[1]) : null;
   if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
-  final hour = h % 12 == 0 ? 12 : h % 12;
-  return '$hour:${m.toString().padLeft(2, '0')} ${h < 12 ? 'AM' : 'PM'}';
+  return clockText(h, m);
 }
 
 /// The line under a habit's name: what it hangs on or how far today is, then
@@ -203,6 +203,26 @@ String habitTodayMeta(Habit habit, int today) {
 String reminderTitle(Habit habit) {
   final cue = cuePhrase(habit.cue);
   return cue.isEmpty ? habit.name : '$cue, ${lowerFirst(habit.name)}';
+}
+
+const _verbs = {
+  'brush', 'build', 'buy', 'call', 'check', 'clean', 'code', 'cook', 'cycle',
+  'dance', 'do', 'draw', 'drink', 'eat', 'exercise', 'finish', 'floss', 'get',
+  'go', 'hug', 'journal', 'jog', 'learn', 'lift', 'listen', 'log', 'make',
+  'meditate', 'message', 'paint', 'plan', 'play', 'practice', 'practise',
+  'pray', 'read', 'rest', 'review', 'ride', 'row', 'run', 'save', 'sing',
+  'sketch', 'skip', 'sleep', 'spend', 'stretch', 'study', 'swim', 'take',
+  'talk', 'text', 'thank', 'tidy', 'track', 'train', 'try', 'wake', 'walk',
+  'wash', 'water', 'work', 'workout', 'write',
+};
+
+/// The morning after a miss: "Did you stretch yesterday?", or
+/// "Gym yesterday?" for a name that isn't something you do.
+String askTitle(Habit habit) {
+  final name = shortHabitName(habit.name);
+  return _verbs.contains(name.split(' ').first.toLowerCase())
+      ? 'Did you ${lowerFirst(name)} yesterday?'
+      : '$name yesterday?';
 }
 
 /// The button that counts one more: "Add a glass" for "glasses".

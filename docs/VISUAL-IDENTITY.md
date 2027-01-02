@@ -220,3 +220,13 @@ itself with written rules, not the model. No outlined capture box anywhere.
   fit; it is never cut short.
 - **Reminders.** The cue first ("After dinner, read 10 pages"), then one true line or none.
   No guilt. Nothing once it's done.
+- **Check-ins.** At most one a day, and only for someone who uses reminders. The morning after
+  one missed day: "Did you stretch yesterday?". In the evening: "Two left for today", with
+  every open habit in one message. Times follow the hours the person usually ticks at (9 AM
+  and 8:30 PM until there are five days to go by), never the country.
+- **After Done.** One true line ("Done. 13 days in a row"), silent, gone in six seconds.
+- **Held back.** When a reminder comes over half an hour late or can't be shown, Home gets a
+  quiet row, "A reminder was held back · Fix it", to the phone's settings. Its X is for good.
+
+The first day of the week and the 12 or 24-hour clock come from the phone. Dates kept inside
+notes stay in the 12-hour form.

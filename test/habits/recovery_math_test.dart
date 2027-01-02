@@ -16,7 +16,7 @@ void main() {
   bool everyDay(int _) => true;
   bool weekdays(int d) => dateOfEpochDay(d).weekday <= 5;
 
-  tearDown(() => WeekStart.mondayFirst = true);
+  tearDown(() => WeekStart.firstDay = DateTime.monday);
 
   group('repair', () {
     test(
@@ -185,26 +185,26 @@ void main() {
 
     test('the next fresh start is the nearer of next week and next month', () {
       expect(
-        RecoveryMath.nextFreshStart(friday, mondayFirst: true),
+        RecoveryMath.nextFreshStart(friday, firstDay: DateTime.monday),
         DateTime(2026, 10, 26),
       );
       expect(
-        RecoveryMath.nextFreshStart(friday, mondayFirst: false),
+        RecoveryMath.nextFreshStart(friday, firstDay: DateTime.sunday),
         DateTime(2026, 10, 25),
       );
       expect(
-        RecoveryMath.nextFreshStart(DateTime(2026, 10, 30), mondayFirst: true),
+        RecoveryMath.nextFreshStart(DateTime(2026, 10, 30), firstDay: DateTime.monday),
         DateTime(2026, 11, 1),
       );
       expect(
-        RecoveryMath.isFreshStart(DateTime(2026, 11, 1), mondayFirst: true),
+        RecoveryMath.isFreshStart(DateTime(2026, 11, 1), firstDay: DateTime.monday),
         isTrue,
       );
       expect(
-        RecoveryMath.isFreshStart(DateTime(2026, 10, 26), mondayFirst: true),
+        RecoveryMath.isFreshStart(DateTime(2026, 10, 26), firstDay: DateTime.monday),
         isTrue,
       );
-      expect(RecoveryMath.isFreshStart(friday, mondayFirst: true), isFalse);
+      expect(RecoveryMath.isFreshStart(friday, firstDay: DateTime.monday), isFalse);
     });
   });
 }

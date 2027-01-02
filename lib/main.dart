@@ -6,7 +6,9 @@ import 'theme/app_colors.dart';
 import 'theme/app_metrics.dart';
 import 'theme/fonts.dart';
 import 'theme/theme_controller.dart';
+import 'utils/date_format.dart';
 import 'utils/notifications.dart';
+import 'utils/region.dart';
 
 /// Typed design type scale:
 ///   Lora (display)  — note titles, empty state headers, markdown headings
@@ -17,6 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeController.create();
   await NotificationService.initialize();
+  await Region.load();
   runApp(const MainApp());
 }
 
@@ -39,12 +42,16 @@ class MainApp extends StatelessWidget {
           themeMode: controller.mode,
           // The note editor's own strings (it only needs them for links,
           // which Typed does not offer, but it must never fail to find them).
-          localizationsDelegates: const [FlutterQuillLocalizations.delegate],
+          localizationsDelegates: const [
+            FlutterQuillLocalizations.delegate,
+            RegionLocalizations.delegate,
+          ],
           // Embedded hosts (preview panes, odd webview shells) can report
           // bogus safe-area insets larger than the window itself, which
           // pushes the whole UI off-screen. Sanitize once, app-wide.
           builder: (context, child) {
             final mq = MediaQuery.of(context);
+            clock24 = mq.alwaysUse24HourFormat;
             EdgeInsets clampInset(EdgeInsets e) => EdgeInsets.fromLTRB(
               e.left.clamp(0.0, 60.0),
               e.top.clamp(0.0, 60.0),

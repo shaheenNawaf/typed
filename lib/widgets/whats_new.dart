@@ -21,6 +21,34 @@ class HomeUpdateRow extends StatelessWidget {
   });
 
   @override
+  Widget build(BuildContext context) => HomeNotice(
+    icon: Icons.new_releases_outlined,
+    text: 'Updated to $version',
+    action: 'See what’s new',
+    onOpen: onOpen,
+    onDismiss: onDismiss,
+  );
+}
+
+/// A quiet row on Home: something happened, what can be done about it, and
+/// a way to wave it off.
+class HomeNotice extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final String action;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  const HomeNotice({
+    super.key,
+    required this.icon,
+    required this.text,
+    required this.action,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Material(
@@ -32,7 +60,7 @@ class HomeUpdateRow extends StatelessWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: 'Updated to $version. See what’s new',
+              label: '$text. $action',
               // excludeSemantics drops the InkWell's own tap.
               onTap: onOpen,
               excludeSemantics: true,
@@ -45,7 +73,7 @@ class HomeUpdateRow extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.new_releases_outlined,
+                          icon,
                           size: 18,
                           color: c.muted,
                         ),
@@ -56,7 +84,7 @@ class HomeUpdateRow extends StatelessWidget {
                             runSpacing: 2,
                             children: [
                               Text(
-                                'Updated to $version',
+                                text,
                                 style: TextStyle(
                                   fontSize: AppType.t13_5,
                                   fontWeight: FontWeight.w500,
@@ -64,7 +92,7 @@ class HomeUpdateRow extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'See what’s new',
+                                action,
                                 style: TextStyle(
                                   fontSize: AppType.t13_5,
                                   fontWeight: FontWeight.w600,

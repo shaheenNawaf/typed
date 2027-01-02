@@ -11,6 +11,7 @@ import '../habits/habit_book.dart';
 import '../habits/habit_dates.dart';
 import '../habits/habit_storage.dart';
 import '../habits/habit_widget.dart';
+import '../habits/reminder_health.dart';
 import '../habits/habit_words.dart' show grouped;
 import '../habits/trackd_import.dart';
 import '../home/spent_today.dart';
@@ -36,6 +37,7 @@ import '../utils/note_storage.dart';
 import '../utils/notifications.dart';
 import '../utils/onboarding.dart';
 import '../utils/recurrence.dart';
+import '../utils/region.dart';
 import '../utils/release_notes.dart';
 import '../utils/task_dates.dart';
 import '../utils/templates.dart';
@@ -46,6 +48,7 @@ import '../widgets/settings_sheet.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/note_list.dart';
 import '../widgets/payday_sheets.dart';
+import '../widgets/reminder_help.dart';
 import '../widgets/ease_size.dart';
 import '../widgets/editor.dart';
 import '../widgets/mobile_nav.dart';
@@ -327,6 +330,11 @@ class _HomeScreenState extends State<HomeScreen>
           (_) => _storage.refreshWidgets(notes).catchError((_) {}),
         ));
         unawaited(_drainHabitTaps());
+        unawaited(
+          Region.load().then((changed) {
+            if (changed && mounted) setState(() {});
+          }),
+        );
       }
       _consumePendingAction();
     } else if (state == AppLifecycleState.paused ||
@@ -899,6 +907,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (await HabitWidget.drain(book)) await _habitStorage.save(book);
       if (mounted) setState(() => _habits = book);
       await HabitWidget.push(book, _habitToday);
+      await _checkReminders();
     } on HabitStorageException {
       _showSnackBar(
         'Your habits couldn’t be read. They were left as they are.',
@@ -921,6 +930,26 @@ class _HomeScreenState extends State<HomeScreen>
       // A new day, or an update that changed what is handed over.
       await HabitWidget.push(book, _habitToday);
     }
+    await _checkReminders();
+  }
+
+  /// A reminder was held back by the phone: Home offers the way out.
+  bool _reminderHelp = false;
+
+  Future<void> _checkReminders() async {
+    final help = await ReminderHealth.needsHelp();
+    if (mounted && help != _reminderHelp) setState(() => _reminderHelp = help);
+  }
+
+  void _openReminderHelp() {
+    setState(() => _reminderHelp = false);
+    unawaited(ReminderHealth.seen());
+    unawaited(showReminderHelp(context));
+  }
+
+  void _hideReminderHelp() {
+    setState(() => _reminderHelp = false);
+    unawaited(ReminderHealth.hide());
   }
 
   Future<void> _allowReminders() async {
@@ -1637,8 +1666,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Calendar-day arithmetic (`DateTime(y, m, d - n)`), never
   /// `subtract(Duration(days: n))`: across a daylight-saving change a 24-hour
   /// step lands at 23:00/01:00 and shifts week starts and day buckets.
-  static DateTime _weekStart(DateTime now) =>
-      DateTime(now.year, now.month, now.day - (now.weekday - 1));
+  static DateTime _weekStart(DateTime now) => WeekStart.of(now);
 
   bool _isInPeriod(DateTime d) {
     final now = DateTime.now();
@@ -1709,7 +1737,7 @@ class _HomeScreenState extends State<HomeScreen>
       case 'day':
         return 1;
       case 'week':
-        return now.weekday.toDouble();
+        return WeekStart.daysIntoWeek(now) + 1;
       case 'month':
         return now.day.toDouble();
       case 'year':
@@ -4235,8 +4263,8 @@ class _HomeScreenState extends State<HomeScreen>
     final now = HomeScreen.clock();
     final recent = _recentNotes();
     final plan = buildTodayPlan(notes, now);
-    // At most one moment card at the top: payday's summary, else Monday's
-    // look back at last week.
+    // At most one moment card at the top: payday's summary, else the
+    // week's look back at the last one.
     final payday = _buildPaydayMoment(now);
     final moment = payday ?? _buildWeekRecapMoment(now);
 
@@ -4266,6 +4294,14 @@ class _HomeScreenState extends State<HomeScreen>
           now: now,
         ),
       ),
+      if (_reminderHelp)
+        HomeNotice(
+          icon: Icons.notifications_paused_outlined,
+          text: 'A reminder was held back',
+          action: 'Fix it',
+          onOpen: _openReminderHelp,
+          onDismiss: _hideReminderHelp,
+        ),
       if (_updates.isNotEmpty)
         HomeUpdateRow(
           version: _updates.first.version,
@@ -4645,9 +4681,9 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Mondays: last week at a glance, unless hidden or there was nothing.
+  /// The week's first day: last week at a glance, unless hidden or there was nothing.
   Widget? _buildWeekRecapMoment(DateTime now) {
-    if (now.weekday != DateTime.monday) return null;
+    if (WeekStart.daysIntoWeek(now) != 0) return null;
     if (_recapHiddenDay == localEpochDay(now)) return null;
     final recap = buildWeekRecap(
       notes,

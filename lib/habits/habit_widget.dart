@@ -7,9 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/task_icon.dart';
 import 'habit.dart';
 import 'habit_book.dart';
-import 'habit_dates.dart';
 import 'habit_insights.dart';
 import 'habit_words.dart';
+import 'recovery_math.dart';
 
 /// Habits outside the app: the Habits and Today widgets and the reminders
 /// (HabitStore.kt, HabitsWidget.kt, HabitReminders.kt). Typed hands over a
@@ -70,7 +70,6 @@ bool applyHabitTaps(HabitBook book, String raw) {
 
 /// What the Android side needs to draw and remind for days on its own.
 Map<String, dynamic> habitsPayload(HabitBook book, int today) => {
-  'mondayFirst': WeekStart.mondayFirst,
   'habits': [
     for (final h in book.active)
       {
@@ -97,10 +96,23 @@ Map<String, dynamic> habitsPayload(HabitBook book, int today) => {
         // Stays quiet, until two days in a row are missed.
         if (h.remind && !h.remindAnyway && h.isAutomatic) 'rests': true,
         'title': reminderTitle(h),
+        'lower': lowerFirst(h.name),
+        if (h.remind) 'ask': askTitle(h),
         if (h.isCounted) 'add': addWords(h.unit),
         // The run up to yesterday; later days are counted over there.
         'run': h.streak(today) - (h.isDoneOn(today) && !h.isWeekly ? 1 : 0),
         'asOf': today,
+        // What it becomes once an open day is done; a made-up miss counts.
+        if (!h.isWeekly)
+          'ifDone': {
+            for (final day in [today - 1, today])
+              if (h.isScheduledOn(day) && !h.isDoneOn(day))
+                '$day': RecoveryMath.runStreak(
+                  {...h.doneDays, day},
+                  day,
+                  h.isScheduledOn,
+                ),
+          },
         'days': {
           for (final e in h.days.entries)
             if (e.key >= today - 14)

@@ -4,6 +4,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../habits/habit_book.dart';
+import '../habits/habit_dates.dart';
 import '../habits/habit_hue.dart';
 import '../habits/habit_insights.dart';
 import '../habits/habit_words.dart' show unbroken;
@@ -14,7 +15,7 @@ import '../theme/app_motion.dart';
 import '../utils/date_format.dart';
 import '../utils/finance_utils.dart';
 
-/// Monday's look back: up to three cards to swipe (everything, habits,
+/// The look back at last week: up to three cards to swipe (everything, habits,
 /// money), each the week as seven stacks of blocks that grow as the card
 /// arrives. A card with nothing to show is left out.
 class WeekRecapCards extends StatefulWidget {
@@ -270,7 +271,7 @@ class _WeekCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        kWeekdayNames[i][0],
+                        weekdayName(WeekStart.orderedDays()[i])[0],
                         textScaler: TextScaler.noScaling,
                         style: TextStyle(
                           fontSize: AppType.t12,
@@ -463,7 +464,7 @@ class _EverythingCard extends StatelessWidget {
     ].reduce(math.max);
     final height = math.min(22.0, (_chart + 3) / tallest - 3);
     String n(int v, String one) => v == 1 ? one : '${one}s';
-    final day = kWeekdayNames[big];
+    final day = weekdayName(WeekStart.orderedDays()[big]);
     final parts = [
       (HabitHue.violet, r.habitsDone, 'habit', r.habitsByDay),
       (HabitHue.lime, r.tasks, 'task', r.tasksByDay),
@@ -593,7 +594,7 @@ class _MoneyCard extends StatelessWidget {
     final days = recap.spentByDay;
     final big = WeekRecap.biggestOf(days)!;
     final block = moneyBlock(days[big]);
-    final day = kWeekdayNames[big];
+    final day = weekdayName(WeekStart.orderedDays()[big]);
     final after = days.where((d) => d > 0).length == 1
         ? 'all on $day.'
         : 'most on $day.';

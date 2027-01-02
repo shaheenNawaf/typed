@@ -12,7 +12,7 @@ void main() {
   bool everyDay(int _) => true;
   bool weekdays(int d) => dateOfEpochDay(d).weekday <= 5;
 
-  tearDown(() => WeekStart.mondayFirst = true);
+  tearDown(() => WeekStart.firstDay = DateTime.monday);
 
   test('daily streak counts back through today', () {
     expect(
@@ -63,7 +63,7 @@ void main() {
   });
 
   test('week streaks follow a Sunday week start', () {
-    WeekStart.mondayFirst = false;
+    WeekStart.firstDay = DateTime.sunday;
     final done = {
       for (final d in [11, 12, 13, 18, 19, 20]) oct(d),
     };
@@ -98,11 +98,11 @@ void main() {
 
   test('week start is Monday or Sunday as set', () {
     final sunday = DateTime(2026, 10, 25);
-    expect(WeekStart.of(sunday, mondayFirst: true), DateTime(2026, 10, 19));
-    expect(WeekStart.of(sunday, mondayFirst: false), sunday);
-    expect(WeekStart.daysLeft(DateTime(2026, 10, 19), mondayFirst: true), 7);
-    expect(WeekStart.daysLeft(sunday, mondayFirst: true), 1);
-    expect(WeekStart.orderedDays(mondayFirst: false).first, DateTime.sunday);
+    expect(WeekStart.of(sunday, firstDay: DateTime.monday), DateTime(2026, 10, 19));
+    expect(WeekStart.of(sunday, firstDay: DateTime.sunday), sunday);
+    expect(WeekStart.daysLeft(DateTime(2026, 10, 19), firstDay: DateTime.monday), 7);
+    expect(WeekStart.daysLeft(sunday, firstDay: DateTime.monday), 1);
+    expect(WeekStart.orderedDays(firstDay: DateTime.sunday).first, DateTime.sunday);
   });
 
   test('a skipped day is a rest day, so the run carries on', () {

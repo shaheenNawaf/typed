@@ -12,7 +12,7 @@ import '../utils/note_storage.dart';
 class HabitWeek {
   final Habit habit;
 
-  /// Monday first: true done, false missed, null when nothing was asked.
+  /// First day first: true done, false missed, null when nothing was asked.
   final List<bool?> days;
 
   const HabitWeek(this.habit, this.days);
@@ -22,11 +22,11 @@ class HabitWeek {
       done > 1 && !habit.isWeekly && !days.contains(false);
 }
 
-/// Monday's look back at last week: what got done, what was written, and
+/// A look back at last week, on the first day of the new one: what got done, what was written, and
 /// where the money went — a fresh-start moment, never a scorecard. Every
-/// list is the seven days, Monday first.
+/// list is the seven days, in the week's own order.
 class WeekRecap {
-  /// Monday of last week.
+  /// The first day of last week.
   final DateTime start;
 
   final List<int> tasksByDay;
@@ -35,7 +35,7 @@ class WeekRecap {
   final List<int> notesByDay;
   final List<HabitWeek> habits;
 
-  /// Spent each day, Monday first, in [currency].
+  /// Spent each day, in [currency].
   final List<int> spentByDay;
   final String currency;
 
@@ -64,7 +64,7 @@ class WeekRecap {
     for (var i = 0; i < 7; i++) habitsByDay[i] + tasksByDay[i] + notesByDay[i],
   ];
 
-  /// Index (0 = Monday) of the largest day; null when there is none.
+  /// Index of the largest day; null when there is none.
   static int? biggestOf(List<int> days) {
     final most = days.reduce(math.max);
     return most > 0 ? days.indexOf(most) : null;
@@ -78,7 +78,7 @@ class WeekRecap {
 /// Local midnight [n] days after [d].
 DateTime _dayPlus(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
-/// Last week (Monday to Sunday) as of [now]. [doneLog] maps local epoch
+/// Last week as of [now]. [doneLog] maps local epoch
 /// days to tasks finished that day.
 WeekRecap buildWeekRecap(
   List<Note> notes,
@@ -87,8 +87,7 @@ WeekRecap buildWeekRecap(
   Iterable<Habit> habits = const [],
 }) {
   final today = DateTime(now.year, now.month, now.day);
-  final thisMonday = _dayPlus(today, -(today.weekday - 1));
-  final start = _dayPlus(thisMonday, -7);
+  final start = _dayPlus(WeekStart.of(today), -7);
   bool inWeek(DateTime d, DateTime from) =>
       !d.isBefore(from) && d.isBefore(_dayPlus(from, 7));
 

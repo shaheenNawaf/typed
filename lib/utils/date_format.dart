@@ -30,6 +30,17 @@ const List<String> kMonthNamesShort = [
   'Dec',
 ];
 
+/// Whether the phone shows a 24-hour clock; kept up to date by main.dart.
+bool clock24 = false;
+
+/// "2:05 PM", or "14:05" on a 24-hour clock.
+String clockText(int hour, int minute) {
+  final m = minute.toString().padLeft(2, '0');
+  if (clock24) return '${hour.toString().padLeft(2, '0')}:$m';
+  final h = hour % 12 == 0 ? 12 : hour % 12;
+  return '$h:$m ${hour < 12 ? 'AM' : 'PM'}';
+}
+
 String monthName(int month) => kMonthNamesLong[month - 1];
 
 String monthShort(int month) => kMonthNamesShort[month - 1];

@@ -56,11 +56,17 @@ class SpokenWhen {
   /// "Mon, Oct 20", "Mon, Oct 20, 3 PM", "Mon, Oct 20, 3:30 PM",
   /// "Mon, Oct 20, 3 PM – 4 PM", "Mon, Oct 20, evening". Absolute on
   /// purpose: "tomorrow" in a note read next week would mean the wrong day.
-  String get label {
+  /// Written into notes, so always the 12-hour clock; [shown] follows the
+  /// phone.
+  String get label => _label(false);
+  String get shown => _label(clock24);
+
+  String _label(bool h24) {
     final date =
         '${kWeekdayNamesShort[day.weekday - 1]}, '
         '${monthShort(day.month)} ${day.day}';
     String clock(int hr, int mn) {
+      if (h24) return clockText(hr, mn);
       final h = hr % 12 == 0 ? 12 : hr % 12;
       final m = mn == 0 ? '' : ':${mn.toString().padLeft(2, '0')}';
       return '$h$m ${hr < 12 ? 'AM' : 'PM'}';

@@ -18,33 +18,32 @@ int todayEpochDay([DateTime? now]) => epochDayOf(now ?? DateTime.now());
 /// habits module (x-per-week targets and streaks, the week strip, insights)
 /// goes through here, so a Sunday-first user never sees two different weeks.
 abstract final class WeekStart {
-  /// Mirrors the "Week starts on" setting.
-  static bool mondayFirst = true;
+  /// As [DateTime.weekday] (1 = Monday … 7 = Sunday), from the phone's own
+  /// settings (utils/region.dart).
+  static int firstDay = DateTime.monday;
 
   /// 0 on the first day of the week, 6 on the last.
-  static int daysIntoWeek(DateTime date, {bool? mondayFirst}) =>
-      (mondayFirst ?? WeekStart.mondayFirst)
-      ? date.weekday - 1
-      : date.weekday % 7;
+  static int daysIntoWeek(DateTime date, {int? firstDay}) =>
+      (date.weekday - (firstDay ?? WeekStart.firstDay)) % 7;
 
   /// The first day of the week containing [date].
-  static DateTime of(DateTime date, {bool? mondayFirst}) => DateTime(
+  static DateTime of(DateTime date, {int? firstDay}) => DateTime(
     date.year,
     date.month,
-    date.day - daysIntoWeek(date, mondayFirst: mondayFirst),
+    date.day - daysIntoWeek(date, firstDay: firstDay),
   );
 
   /// Epoch day of the first day of the week containing [epochDay].
-  static int ofEpoch(int epochDay, {bool? mondayFirst}) =>
-      epochDayOf(of(dateOfEpochDay(epochDay), mondayFirst: mondayFirst));
+  static int ofEpoch(int epochDay, {int? firstDay}) =>
+      epochDayOf(of(dateOfEpochDay(epochDay), firstDay: firstDay));
 
   /// Days left in the week including [date] itself: 7 on the first day.
-  static int daysLeft(DateTime date, {bool? mondayFirst}) =>
-      7 - daysIntoWeek(date, mondayFirst: mondayFirst);
+  static int daysLeft(DateTime date, {int? firstDay}) =>
+      7 - daysIntoWeek(date, firstDay: firstDay);
 
   /// The seven weekdays in display order, as [DateTime.weekday] values.
-  static List<int> orderedDays({bool? mondayFirst}) =>
-      (mondayFirst ?? WeekStart.mondayFirst)
-      ? const [1, 2, 3, 4, 5, 6, 7]
-      : const [7, 1, 2, 3, 4, 5, 6];
+  static List<int> orderedDays({int? firstDay}) => [
+    for (var i = 0; i < 7; i++)
+      ((firstDay ?? WeekStart.firstDay) - 1 + i) % 7 + 1,
+  ];
 }

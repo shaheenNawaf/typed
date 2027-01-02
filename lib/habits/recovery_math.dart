@@ -289,17 +289,17 @@ abstract final class RecoveryMath {
 
   /// The nearest new beginning after [today]: the next week start or the 1st
   /// of next month.
-  static DateTime nextFreshStart(DateTime today, {bool? mondayFirst}) {
-    final week = WeekStart.of(today, mondayFirst: mondayFirst);
+  static DateTime nextFreshStart(DateTime today, {int? firstDay}) {
+    final week = WeekStart.of(today, firstDay: firstDay);
     final nextWeek = DateTime(week.year, week.month, week.day + 7);
     final nextMonth = DateTime(today.year, today.month + 1, 1);
     return nextWeek.isBefore(nextMonth) ? nextWeek : nextMonth;
   }
 
   /// Whether [day] is itself a new beginning: the first of a week or month.
-  static bool isFreshStart(DateTime day, {bool? mondayFirst}) {
+  static bool isFreshStart(DateTime day, {int? firstDay}) {
     if (day.day == 1) return true;
-    final week = WeekStart.of(day, mondayFirst: mondayFirst);
+    final week = WeekStart.of(day, firstDay: firstDay);
     return week.year == day.year &&
         week.month == day.month &&
         week.day == day.day;
